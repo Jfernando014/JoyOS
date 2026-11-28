@@ -23,6 +23,8 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -88,6 +90,19 @@ class MainActivity : ComponentActivity() {
     @Volatile private var lastSessionTrackKey: String = ""
     @Volatile private var lastSessionArt: JoyMediaArtworkHelper.ArtworkResult? = null
     @Volatile private var lastSessionArtHint: String? = null
+    private val mediaPollHandler = Handler(Looper.getMainLooper())
+    @Volatile private var lastAvrcpTrackKey: String = ""
+    @Volatile private var lastAvrcpArt: JoyMediaArtworkHelper.ArtworkResult? = null
+    @Volatile private var lastAvrcpArtHint: String? = null
+    @Volatile private var lastAvrcpPausedSig: String = ""
+    @Volatile private var lastMediaPollMs: Long = 0L
+
+    private val mediaPollRunnable = object : Runnable {
+        override fun run() {
+            try { pollActiveBluetoothMedia(forceRefresh = false) } catch (_: Throwable) {}
+            mediaPollHandler.postDelayed(this, 2500L)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -177,6 +192,7 @@ class MainActivity : ComponentActivity() {
             onFocusBtAudioSink = { focusA2dpSinkProxy() },
             onEnsureOemBtRouted = { manual -> oemBtRouter.ensureBtAudioRouted(manual) },
             onNotifyRadioOpened = { oemBtRouter.notifyRadioOpened() },
+            onSyncBtMusicNow = { runOnUiThread { pollActiveBluetoothMedia(forceRefresh = true) } },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
             onDialCallAction = { number -> dialBtHfpCall(number) }
@@ -434,17 +450,51 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    var rawPositionVal: Long = -1L
+                    var positionFromPlaybackState = false
                     try {
                         @Suppress("DEPRECATION")
                         val pb = extras.getParcelable<PlaybackState>("android.bluetooth.avrcp-controller.profile.extra.PLAYBACK")
+                            ?: extras.getParcelable<PlaybackState>("android.bluetooth.avrcp-controller.profile.extra.PLAYBACK_STATE")
                             ?: extras.getParcelable<PlaybackState>("playback_state")
                         if (pb != null) {
-                            isPlaying = (pb.state == PlaybackState.STATE_PLAYING)
+                            isPlaying = (pb.state == PlaybackState.STATE_PLAYING || pb.state == PlaybackState.STATE_BUFFERING)
+                            if (pb.position >= 0L) {
+                                rawPositionVal = pb.position
+                                positionFromPlaybackState = true
+                            }
                         }
                     } catch (_: Throwable) {}
 
-                    if (!title.isNullOrBlank() || isPlaying != null) {
-                        val durSec = if (durationMs > 1000) (durationMs / 1000).toInt() else durationMs.toInt()
+                    if (rawPositionVal < 0L) {
+                        val posKeys = listOf("position", "play_position", "cur_time", "current_time", "music_pos", "time_current", "elapsed")
+                        for (k in posKeys) {
+                            if (!extras.containsKey(k)) continue
+                            @Suppress("DEPRECATION")
+                            val v = extras.get(k)
+                            when (v) {
+                                is Number -> if (v.toLong() >= 0L) { rawPositionVal = v.toLong(); break }
+                                is String -> v.toLongOrNull()?.let { if (it >= 0L) rawPositionVal = it }
+                            }
+                            if (rawPositionVal >= 0L) break
+                        }
+                    }
+
+                    val durSec = if (durationMs > 1000L) (durationMs / 1000L).toInt() else durationMs.toInt()
+                    val posSec = if (rawPositionVal >= 0L) {
+                        val sec = when {
+                            positionFromPlaybackState -> rawPositionVal / 1000L
+                            durationMs > 10000L -> rawPositionVal / 1000L
+                            durationMs in 1L..3600L -> rawPositionVal
+                            rawPositionVal > 3600L -> rawPositionVal / 1000L
+                            else -> rawPositionVal
+                        }
+                        sec.toInt().coerceAtLeast(0)
+                    } else {
+                        -1
+                    }
+
+                    if (!title.isNullOrBlank() || isPlaying != null || posSec >= 0) {
                         bridge.updateLiveBtMetadata(
                             title = title,
                             artist = artist,
@@ -452,11 +502,27 @@ class MainActivity : ComponentActivity() {
                             durationSec = durSec,
                             isPlaying = isPlaying,
                             sourceAction = action,
+                            positionSec = posSec,
                             coverDataUri = artResult?.dataUri,
                             color1 = artResult?.color1,
                             color2 = artResult?.color2,
                             artUrlHint = artUrlHint
                         )
+                    }
+
+                    // If an AVRCP track/complete event arrived without full title extras, query proxies immediately
+                    val lowAction = action.lowercase(Locale.ROOT)
+                    if (title.isNullOrBlank() && (
+                        lowAction.contains("track_event") ||
+                            lowAction.contains("track_changed") ||
+                            lowAction.contains("playbackcomplete") ||
+                            lowAction.contains("playback_state") ||
+                            lowAction.contains("playing_state")
+                        )
+                    ) {
+                        mediaPollHandler.postDelayed({
+                            try { pollActiveBluetoothMedia(forceRefresh = true) } catch (_: Throwable) {}
+                        }, 350L)
                     }
                 } else {
                     // Nothing in extras
@@ -490,12 +556,18 @@ class MainActivity : ComponentActivity() {
                 addAction("com.android.music.playbackcomplete")
                 addAction("com.android.music.queuechanged")
                 // Android Bluetooth AVRCP Controller & A2DP Sink
+                addAction("android.bluetooth.avrcp-controller.profile.action.TRACK_EVENT")
                 addAction("android.bluetooth.avrcp-controller.profile.action.TRACK_CHANGED")
                 addAction("android.bluetooth.avrcp-controller.profile.action.PLAYBACK_STATE_CHANGED")
                 addAction("android.bluetooth.avrcp-controller.profile.action.CONNECTION_STATE_CHANGED")
                 addAction("android.bluetooth.a2dp-sink.profile.action.PLAYING_STATE_CHANGED")
                 addAction("android.bluetooth.a2dp-sink.profile.action.AUDIO_CONFIG_CHANGED")
                 addAction("android.bluetooth.a2dp.profile.action.PLAYING_STATE_CHANGED")
+                // Clinkway & Popular Music Player Broadcasts
+                addAction("com.clw.btmusic.ACTION_META_CHANGED")
+                addAction("com.clw.btmusic.metachanged")
+                addAction("com.spotify.music.metadatachanged")
+                addAction("com.spotify.music.playbackstatechanged")
                 // MediaTek / AutoChips AC8227L / ZXDZ_01 / WJ / TS / XYAuto / Gocsdk OEM Broadcasts
                 addAction("com.autochips.bluetooth.AvrcpControllerService.ACTION_TRACK_EVENT")
                 addAction("com.autochips.bluetooth.btmusic.ACTION_META_CHANGED")
@@ -566,6 +638,10 @@ class MainActivity : ComponentActivity() {
                             bridge.activateBtAudioSink()
                         }
                     } catch (_: Throwable) {}
+                } else if (profile == 12) {
+                    mediaPollHandler.postDelayed({
+                        try { pollAvrcpControllerProxy(forceRefresh = true) } catch (_: Throwable) {}
+                    }, 600L)
                 }
                 refreshBtTelemetryFromProfiles()
             }
@@ -1180,10 +1256,9 @@ class MainActivity : ComponentActivity() {
             }
             val posSec = if (pb != null && pb.position >= 0L) {
                 val rawPosMs = pb.position
-                val extrapolatedMs = if (pb.state == PlaybackState.STATE_PLAYING && pb.lastPositionUpdateTime > 0L) {
+                val extrapolatedMs = if (pb.state == PlaybackState.STATE_PLAYING && pb.playbackSpeed > 0f && pb.lastPositionUpdateTime > 0L) {
                     val deltaMs = (SystemClock.elapsedRealtime() - pb.lastPositionUpdateTime).coerceAtLeast(0L)
-                    val speed = if (pb.playbackSpeed > 0f) pb.playbackSpeed else 1f
-                    rawPosMs + (deltaMs * speed).toLong()
+                    rawPosMs + (deltaMs * pb.playbackSpeed).toLong()
                 } else {
                     rawPosMs
                 }
@@ -1283,6 +1358,116 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun pollAvrcpControllerProxy(forceRefresh: Boolean): Boolean {
+        val proxy = btProfileProxies[12] ?: return false
+        return try {
+            val connected = try { proxy.connectedDevices } catch (_: Throwable) { emptyList() }
+            val dev = connected.firstOrNull { !isObdBluetoothName(try { it.name } catch (_: Throwable) { null }) }
+                ?: connected.firstOrNull()
+                ?: return false
+
+            val meta: MediaMetadata? = try {
+                proxy.javaClass.getMethod("getMetadata", BluetoothDevice::class.java).invoke(proxy, dev) as? MediaMetadata
+            } catch (_: Throwable) {
+                try {
+                    proxy.javaClass.getMethod("getCurrentMetadata", BluetoothDevice::class.java).invoke(proxy, dev) as? MediaMetadata
+                } catch (_: Throwable) { null }
+            }
+
+            val pb: PlaybackState? = try {
+                proxy.javaClass.getMethod("getPlaybackState", BluetoothDevice::class.java).invoke(proxy, dev) as? PlaybackState
+            } catch (_: Throwable) {
+                try {
+                    proxy.javaClass.getMethod("getCurrentPlaybackState", BluetoothDevice::class.java).invoke(proxy, dev) as? PlaybackState
+                } catch (_: Throwable) { null }
+            }
+
+            if (meta == null && pb == null) return false
+
+            val title = AndroidBridge.cleanMediaField(
+                meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            )
+            val artist = AndroidBridge.cleanMediaField(
+                meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+            )
+            val album = AndroidBridge.cleanMediaField(
+                meta?.getString(MediaMetadata.METADATA_KEY_ALBUM)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION)
+            )
+            val rawDur = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+            val durSec = if (rawDur > 1000L) (rawDur / 1000L).toInt() else rawDur.toInt().coerceAtLeast(0)
+            val isPlaying: Boolean? = pb?.let {
+                it.state == PlaybackState.STATE_PLAYING || it.state == PlaybackState.STATE_BUFFERING
+            }
+            // Raw AVRCP position (not extrapolated) so stalled positions during phone video interruptions freeze cleanly
+            val posSec = if (pb != null && pb.position >= 0L) (pb.position / 1000L).toInt().coerceAtLeast(0) else -1
+
+            if (title.isEmpty() && isPlaying == null) return false
+
+            val trackKey = "$title|$artist|$album"
+            val pausedSig = "$trackKey|$isPlaying|$posSec|$durSec"
+            if (!forceRefresh && isPlaying != true && pausedSig == lastAvrcpPausedSig) {
+                return true
+            }
+            lastAvrcpPausedSig = pausedSig
+
+            if (trackKey != lastAvrcpTrackKey || lastAvrcpArt == null) {
+                val (artRes, artHint) = JoyMediaArtworkHelper.processMetadataArtwork(this, meta)
+                lastAvrcpTrackKey = trackKey
+                lastAvrcpArt = artRes
+                lastAvrcpArtHint = artHint
+            }
+
+            bridge.updateLiveBtMetadata(
+                title = title,
+                artist = artist,
+                album = album,
+                durationSec = durSec,
+                isPlaying = isPlaying,
+                sourceAction = "AVRCP_POLL",
+                positionSec = posSec,
+                coverDataUri = lastAvrcpArt?.dataUri,
+                color1 = lastAvrcpArt?.color1,
+                color2 = lastAvrcpArt?.color2,
+                sourceApp = "com.android.bluetooth",
+                artUrlHint = lastAvrcpArtHint
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun pollActiveBluetoothMedia(forceRefresh: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!forceRefresh && now - lastMediaPollMs < 1500L) return
+        lastMediaPollMs = now
+
+        try {
+            if (JoyMediaNotificationListener.isEnabled(this)) {
+                val mgr = mediaSessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+                    ?.also { mediaSessionManager = it }
+                if (mgr != null && (forceRefresh || activeControllers.isEmpty())) {
+                    val listenerComp = ComponentName(this, JoyMediaNotificationListener::class.java)
+                    val fresh = try { mgr.getActiveSessions(listenerComp) } catch (_: Throwable) { emptyList() }
+                    if (fresh.size != activeControllers.size ||
+                        fresh.map { it.sessionToken } != activeControllers.map { it.sessionToken }
+                    ) {
+                        bindMediaControllers(fresh)
+                    }
+                }
+                selectPrimaryMediaController()?.let { syncFromMediaController(it) }
+            }
+        } catch (_: Throwable) {}
+
+        try { pollAvrcpControllerProxy(forceRefresh) } catch (_: Throwable) {}
+        try { oemBtRouter.refreshNow() } catch (_: Throwable) {}
+    }
+
     override fun onResume() {
         super.onResume()
         try { hideSystemUI() } catch (_: Throwable) {}
@@ -1292,10 +1477,15 @@ class MainActivity : ComponentActivity() {
         try { attachMediaSessionsIfAllowed() } catch (_: Throwable) {}
         try { focusA2dpSinkProxy() } catch (_: Throwable) {}
         try { refreshBtTelemetryFromProfiles() } catch (_: Throwable) {}
+        try {
+            mediaPollHandler.removeCallbacks(mediaPollRunnable)
+            mediaPollHandler.postDelayed(mediaPollRunnable, 1500L)
+        } catch (_: Throwable) {}
     }
 
     override fun onPause() {
         super.onPause()
+        try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
         try { gpsManager.stopTracking() } catch (_: Throwable) {}
         try { obdManager.stop() } catch (_: Throwable) {}
         try { tpmsReceiver.unregister() } catch (_: Throwable) {}
@@ -1314,6 +1504,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnCallNotificationCallback(null) } catch (_: Throwable) {}
@@ -1453,7 +1644,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.6"
+                        userAgentString = "$baseUa JoyOS/1.1.7"
                     }
                 } catch (_: Throwable) {}
             }

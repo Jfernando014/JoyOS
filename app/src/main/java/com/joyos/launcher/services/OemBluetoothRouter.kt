@@ -109,7 +109,7 @@ class OemBluetoothRouter(
         override fun run() {
             checkForegroundSourceReset()
             pollClwBinder()
-            mainHandler.postDelayed(this, 3000L)
+            mainHandler.postDelayed(this, 2500L)
         }
     }
 
@@ -117,7 +117,21 @@ class OemBluetoothRouter(
         bindClwIfPresent()
         initHcnSourceInfoIfPresent()
         mainHandler.removeCallbacks(periodicCheck)
-        mainHandler.postDelayed(periodicCheck, 3500L)
+        mainHandler.postDelayed(periodicCheck, 2500L)
+    }
+
+    fun refreshNow() {
+        pollClwBinder()
+        val inst = hcnSourceInfo
+        val getter = hcnGetMusicInfo
+        if (inst != null && getter != null) {
+            Thread {
+                try {
+                    val infoObj = getter.invoke(inst)
+                    if (infoObj != null) handleHcnMusicInfo(infoObj)
+                } catch (_: Throwable) {}
+            }.start()
+        }
     }
 
     fun stop() {
