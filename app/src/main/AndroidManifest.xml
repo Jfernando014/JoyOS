@@ -57,6 +57,7 @@
         android:theme="@style/Theme.JoyOS"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
+        android:usesCleartextTraffic="true"
         tools:targetApi="34">
 
         <activity

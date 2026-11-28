@@ -58,6 +58,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -91,6 +93,7 @@ class AndroidBridge(
     private val onFocusBtAudioSink: (() -> Unit)? = null,
     private val onEnsureOemBtRouted: ((Boolean) -> Boolean)? = null,
     private val onNotifyRadioOpened: (() -> Unit)? = null,
+    private val onSyncBtMusicNow: (() -> Unit)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
     private val onDialCallAction: ((String) -> Boolean)? = null
@@ -1532,9 +1535,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.6"
+            pInfo.versionName ?: "1.1.7"
         } catch (_: Throwable) {
-            "1.1.6"
+            "1.1.7"
         }
     }
 
@@ -2140,6 +2143,11 @@ class AndroidBridge(
     @Volatile private var lastBtQueueJson: String = "[]"
     @Volatile private var lastBtSupportsSeek: Boolean = true
     @Volatile private var lastBtPositionUpdatedMs: Long = 0L
+    @Volatile private var lastRawBtPosSec: Int = -1
+    @Volatile private var lastRawBtPosTrackKey: String = ""
+    @Volatile private var lastRawBtPosChangedMs: Long = 0L
+    @Volatile private var btPositionStalled: Boolean = false
+    @Volatile private var btSawRealPosInSession: Boolean = false
 
     companion object {
         private val PLUS_WORD_JOIN_REGEX = Regex("[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ\\)\\]\\.'\"!?]\\+[A-Za-z0-9ÁÉÍÓÚÑáéíóúñ\\(\\['\"]")
@@ -2173,7 +2181,7 @@ class AndroidBridge(
     private fun buildBtMetadataJson(): JSONObject {
         val dur = if (lastBtDurationSec > 0) lastBtDurationSec else 210
         val computedPos = if (lastBtPositionSec >= 0) {
-            if (lastBtPlaying && lastBtPositionUpdatedMs > 0L) {
+            if (lastBtPlaying && !btPositionStalled && lastBtPositionUpdatedMs > 0L) {
                 val deltaSec = ((SystemClock.elapsedRealtime() - lastBtPositionUpdatedMs).coerceAtLeast(0L) / 1000L).toInt()
                 (lastBtPositionSec + deltaSec).coerceIn(0, dur)
             } else {
@@ -2188,6 +2196,7 @@ class AndroidBridge(
             put("album", if (lastBtAlbum.isNotBlank()) lastBtAlbum else "A2DP Stream")
             put("durationSec", dur)
             put("positionSec", computedPos)
+            put("positionStalled", btPositionStalled)
             put("playing", lastBtPlaying)
             put("source", lastBtActionSource)
             put("sourceApp", lastBtSourceApp)
@@ -2233,9 +2242,15 @@ class AndroidBridge(
                 )
 
             if (trackChanged) {
+                lastBtArtist = ""
+                lastBtAlbum = ""
                 lastBtCoverDataUri = ""
                 lastBtColor1 = ""
                 lastBtColor2 = ""
+                lastRawBtPosSec = -1
+                lastRawBtPosTrackKey = ""
+                lastRawBtPosChangedMs = nowElapsed
+                btPositionStalled = false
                 if (positionSec < 0) {
                     lastBtPositionSec = 0
                     lastBtPositionUpdatedMs = nowElapsed
@@ -2247,18 +2262,37 @@ class AndroidBridge(
             if (nextArtist.isNotEmpty()) lastBtArtist = nextArtist
             if (nextAlbum.isNotEmpty()) lastBtAlbum = nextAlbum
             if (durationSec > 0) lastBtDurationSec = durationSec
+
+            val curTrackKey = "${lastBtTitle.lowercase(Locale.ROOT)}|${lastBtArtist.lowercase(Locale.ROOT)}"
             if (positionSec >= 0) {
+                if (positionSec > 0) btSawRealPosInSession = true
+                if (!trackChanged && curTrackKey == lastRawBtPosTrackKey && positionSec == lastRawBtPosSec) {
+                    if ((positionSec > 0 || btSawRealPosInSession) && (nowElapsed - lastRawBtPosChangedMs) >= 1800L) {
+                        btPositionStalled = true
+                    }
+                } else {
+                    lastRawBtPosSec = positionSec
+                    lastRawBtPosTrackKey = curTrackKey
+                    lastRawBtPosChangedMs = nowElapsed
+                    btPositionStalled = false
+                }
                 lastBtPositionSec = positionSec
                 lastBtPositionUpdatedMs = nowElapsed
             } else if (isPlaying != null && isPlaying != lastBtPlaying && lastBtPositionSec >= 0 && lastBtPositionUpdatedMs > 0L) {
                 if (!isPlaying && lastBtPlaying) {
-                    val deltaSec = ((nowElapsed - lastBtPositionUpdatedMs).coerceAtLeast(0L) / 1000L).toInt()
-                    val capDur = if (lastBtDurationSec > 0) lastBtDurationSec else 210
-                    lastBtPositionSec = (lastBtPositionSec + deltaSec).coerceIn(0, capDur)
+                    if (!btPositionStalled) {
+                        val deltaSec = ((nowElapsed - lastBtPositionUpdatedMs).coerceAtLeast(0L) / 1000L).toInt()
+                        val capDur = if (lastBtDurationSec > 0) lastBtDurationSec else 210
+                        lastBtPositionSec = (lastBtPositionSec + deltaSec).coerceIn(0, capDur)
+                    }
+                    btPositionStalled = false
                 }
                 lastBtPositionUpdatedMs = nowElapsed
             }
-            if (isPlaying != null) lastBtPlaying = isPlaying
+            if (isPlaying != null) {
+                lastBtPlaying = isPlaying
+                if (!isPlaying) btPositionStalled = false
+            }
             if (sourceAction.isNotBlank()) lastBtActionSource = sourceAction
             if (!sourceApp.isNullOrBlank()) lastBtSourceApp = sourceApp
             if (!queueJson.isNullOrBlank()) lastBtQueueJson = queueJson
@@ -2329,6 +2363,137 @@ class AndroidBridge(
             }
         } catch (_: Throwable) {
             "{}"
+        }
+    }
+
+    @JavascriptInterface
+    fun syncBtMusicNow(): String {
+        try {
+            onSyncBtMusicNow?.invoke()
+        } catch (_: Throwable) {}
+        return getBtMusicMetadata()
+    }
+
+    /**
+     * Fetches a real road-following driving route on Dispatchers.IO across multiple OSRM providers
+     * (including a cleartext HTTP fallback so Android 8.1 devices with outdated root CAs still
+     * calculate full street-by-street navigation routes and turn-by-turn maneuvers).
+     */
+    @JavascriptInterface
+    fun fetchDrivingRouteAsync(reqId: Int, fromLat: Double, fromLon: Double, toLat: Double, toLon: Double) {
+        mediaBridgeScope.launch(Dispatchers.IO) {
+            var lastErr = "no_route"
+            if (!fromLat.isFinite() || !fromLon.isFinite() || !toLat.isFinite() || !toLon.isFinite()) {
+                val failJson = JSONObject().apply {
+                    put("ok", false)
+                    put("reqId", reqId)
+                    put("error", "invalid_coords")
+                }
+                onEvaluateJs?.invoke("if (typeof window.onNativeDrivingRoute === 'function') window.onNativeDrivingRoute($failJson);")
+                return@launch
+            }
+
+            val coordsSeg = String.format(Locale.US, "%.6f,%.6f;%.6f,%.6f", fromLon, fromLat, toLon, toLat)
+            val providers = listOf(
+                "osmde-https" to "https://routing.openstreetmap.de/routed-car/route/v1/driving/$coordsSeg?overview=full&geometries=geojson&steps=true",
+                "osrm-https" to "https://router.project-osrm.org/route/v1/driving/$coordsSeg?overview=full&geometries=geojson&steps=true",
+                "osrm-http" to "http://router.project-osrm.org/route/v1/driving/$coordsSeg?overview=full&geometries=geojson&steps=true"
+            )
+
+            for ((providerId, urlStr) in providers) {
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 5500
+                        readTimeout = 7500
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "JoyOS-Automotive-Launcher/1.1.7")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        lastErr = "$providerId:http_$code"
+                        continue
+                    }
+                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val root = JSONObject(body)
+                    val routes = root.optJSONArray("routes")
+                    if (routes == null || routes.length() == 0) {
+                        lastErr = "$providerId:empty_routes"
+                        continue
+                    }
+                    val route = routes.getJSONObject(0)
+                    val geom = route.optJSONObject("geometry")
+                    val rawCoords = geom?.optJSONArray("coordinates")
+                    if (rawCoords == null || rawCoords.length() < 2) {
+                        lastErr = "$providerId:no_geometry"
+                        continue
+                    }
+
+                    val totalPts = rawCoords.length()
+                    val stride = if (totalPts > 1200) (totalPts / 1000).coerceAtLeast(1) else 1
+                    val outCoords = JSONArray()
+                    for (i in 0 until totalPts) {
+                        if (stride > 1 && i != 0 && i != totalPts - 1 && (i % stride) != 0) continue
+                        val pt = rawCoords.optJSONArray(i) ?: continue
+                        if (pt.length() < 2) continue
+                        val lon = pt.optDouble(0, Double.NaN)
+                        val lat = pt.optDouble(1, Double.NaN)
+                        if (!lat.isFinite() || !lon.isFinite()) continue
+                        outCoords.put(JSONArray().put(lat).put(lon))
+                    }
+                    if (outCoords.length() < 2) {
+                        lastErr = "$providerId:too_few_coords"
+                        continue
+                    }
+
+                    val outSteps = JSONArray()
+                    val legs = route.optJSONArray("legs")
+                    val firstLeg = if (legs != null && legs.length() > 0) legs.optJSONObject(0) else null
+                    val rawSteps = firstLeg?.optJSONArray("steps")
+                    if (rawSteps != null) {
+                        for (i in 0 until rawSteps.length()) {
+                            val st = rawSteps.optJSONObject(i) ?: continue
+                            val man = st.optJSONObject("maneuver")
+                            val loc = man?.optJSONArray("location")
+                            val sLon = if (loc != null && loc.length() >= 2) loc.optDouble(0, toLon) else toLon
+                            val sLat = if (loc != null && loc.length() >= 2) loc.optDouble(1, toLat) else toLat
+                            outSteps.put(JSONObject().apply {
+                                put("type", man?.optString("type", "continue") ?: "continue")
+                                put("modifier", man?.optString("modifier", "") ?: "")
+                                put("name", st.optString("name", ""))
+                                put("distance", st.optDouble("distance", 0.0))
+                                put("lat", sLat)
+                                put("lon", sLon)
+                            })
+                        }
+                    }
+
+                    val resultJson = JSONObject().apply {
+                        put("ok", true)
+                        put("reqId", reqId)
+                        put("provider", providerId)
+                        put("distance", route.optDouble("distance", 0.0))
+                        put("duration", route.optDouble("duration", 0.0))
+                        put("coords", outCoords)
+                        put("steps", outSteps)
+                    }
+                    onEvaluateJs?.invoke("if (typeof window.onNativeDrivingRoute === 'function') window.onNativeDrivingRoute($resultJson);")
+                    return@launch
+                } catch (e: Throwable) {
+                    lastErr = "$providerId:${e.javaClass.simpleName}"
+                } finally {
+                    try { conn?.disconnect() } catch (_: Throwable) {}
+                }
+            }
+
+            val failJson = JSONObject().apply {
+                put("ok", false)
+                put("reqId", reqId)
+                put("error", lastErr)
+            }
+            onEvaluateJs?.invoke("if (typeof window.onNativeDrivingRoute === 'function') window.onNativeDrivingRoute($failJson);")
         }
     }
 

@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.6 -->
-  <title>JoyOS Production v1.1.6 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.7 -->
+  <title>JoyOS Production v1.1.7 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7712,7 +7712,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.6</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.7</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -11046,7 +11046,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.6';
+    const JOYOS_VERSION = '1.1.7';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12265,7 +12265,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.6',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.7',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -17683,27 +17683,59 @@
         state.playing = meta.playing;
       }
       const trackKey = btTrackObj.title + '|' + btTrackObj.artist;
+      if (!isSameAsTop || state._btRawPosTrackKey !== trackKey) {
+        state._btClockFrozen = false;
+        state._btRawPosSec = -1;
+        state._btRawPosAt = nowMs;
+        state._btRawPosTrackKey = trackKey;
+      }
       if (!window._isSeekingAudio && nowMs > (window._btSeekLockUntil || 0)) {
         if (typeof meta.positionSec === 'number' && meta.positionSec >= 0 && dur > 0) {
+          if (meta.positionSec > 0) state._btSawRealPos = true;
+          let stalledNow = !!meta.positionStalled;
+          if (!stalledNow && isSameAsTop && state.playing && state._btRawPosTrackKey === trackKey &&
+            meta.positionSec === state._btRawPosSec &&
+            (meta.positionSec > 0 || state._btSawRealPos) &&
+            (nowMs - (state._btRawPosAt || nowMs)) >= 1800 &&
+            nowMs > (window._btResumeGraceUntil || 0)) {
+            stalledNow = true;
+          }
+          if (meta.positionSec !== state._btRawPosSec || !isSameAsTop) {
+            state._btRawPosSec = meta.positionSec;
+            state._btRawPosAt = nowMs;
+            state._btRawPosTrackKey = trackKey;
+            if (!meta.positionStalled) stalledNow = false;
+          }
+          if (!state.playing) stalledNow = false;
+          state._btClockFrozen = stalledNow;
+
           const curEstSec = (state._posTrackKey === trackKey && typeof state._posAnchorSec === 'number')
-            ? (state._posAnchorSec + (prevPlaying ? Math.max(0, (nowMs - (state._posAnchorTs || nowMs)) / 1000) : 0))
+            ? (state._posAnchorSec + ((prevPlaying && !stalledNow) ? Math.max(0, (nowMs - (state._posAnchorTs || nowMs)) / 1000) : 0))
             : ((state.songProgressPct || 0) / 100) * dur;
           const drift = Math.abs(meta.positionSec - curEstSec);
-          const mustResync = !isSameAsTop || (state.playing !== prevPlaying) || meta.positionSec === 0 || drift >= 3.0 || state._posTrackKey !== trackKey;
+          const mustResync = stalledNow || !isSameAsTop || (state.playing !== prevPlaying) || meta.positionSec === 0 || drift >= 3.0 || state._posTrackKey !== trackKey;
           if (mustResync) {
             state._posAnchorSec = Math.max(0, Math.min(dur, meta.positionSec));
             state._posAnchorTs = nowMs;
             state._posTrackKey = trackKey;
             state.songProgressPct = Math.max(0, Math.min(100, (state._posAnchorSec / dur) * 100));
+            state._lastRenderedAudioSec = Math.floor(state._posAnchorSec);
+            state._lastRenderedAudioKey = trackKey;
           }
         } else if (!isSameAsTop) {
+          state._btClockFrozen = false;
           state._posAnchorSec = 0;
           state._posAnchorTs = nowMs;
           state._posTrackKey = trackKey;
           state.songProgressPct = 0;
+          state._lastRenderedAudioSec = 0;
+          state._lastRenderedAudioKey = trackKey;
         } else if (state.playing !== prevPlaying && state._posTrackKey === trackKey && typeof state._posAnchorSec === 'number') {
           if (!state.playing && prevPlaying) {
-            state._posAnchorSec = Math.min(dur, state._posAnchorSec + Math.max(0, (nowMs - (state._posAnchorTs || nowMs)) / 1000));
+            if (!state._btClockFrozen) {
+              state._posAnchorSec = Math.min(dur, state._posAnchorSec + Math.max(0, (nowMs - (state._posAnchorTs || nowMs)) / 1000));
+            }
+            state._btClockFrozen = false;
           }
           state._posAnchorTs = nowMs;
         }
@@ -18136,6 +18168,9 @@
         }
         if (window.AndroidBridge && typeof window.AndroidBridge.sendMediaKeyEvent === 'function') {
           window.AndroidBridge.sendMediaKeyEvent(dir > 0 ? 'next' : 'prev');
+          if (typeof window.AndroidBridge.syncBtMusicNow === 'function') {
+            setTimeout(() => { try { window.AndroidBridge.syncBtMusicNow(); } catch (e) { } }, 650);
+          }
         }
       } else {
         state.songIdx = (state.songIdx + dir + songs.length) % songs.length;
@@ -18246,9 +18281,14 @@
           const activeDur = (curSong && curSong.durationSec) ? curSong.durationSec : 210;
           const targetPlay = !state.playing;
           if (!targetPlay && typeof state._posAnchorSec === 'number' && state._posAnchorTs) {
-            state._posAnchorSec = Math.min(activeDur, state._posAnchorSec + Math.max(0, (nowT - state._posAnchorTs) / 1000));
+            if (!state._btClockFrozen) {
+              state._posAnchorSec = Math.min(activeDur, state._posAnchorSec + Math.max(0, (nowT - state._posAnchorTs) / 1000));
+            }
+            state._btClockFrozen = false;
             state._posAnchorTs = nowT;
           } else if (targetPlay) {
+            state._btClockFrozen = false;
+            window._btResumeGraceUntil = nowT + 2600;
             if (typeof state._posAnchorSec !== 'number') {
               state._posAnchorSec = ((state.songProgressPct || 0) / 100) * activeDur;
             }
@@ -18482,6 +18522,30 @@
       }).addTo(joyMap);
     }
 
+    function computeRouteProgressMetrics(lat, lon, coords) {
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+      let nearestIdx = 0;
+      let minDistM = Infinity;
+      for (let i = 0; i < coords.length; i++) {
+        const pt = coords[i];
+        if (!pt || pt.length < 2) continue;
+        const d = haversineMeters(lat, lon, pt[0], pt[1]);
+        if (d < minDistM) {
+          minDistM = d;
+          nearestIdx = i;
+        }
+      }
+      let remM = 0;
+      for (let j = nearestIdx; j < coords.length - 1; j++) {
+        const a = coords[j];
+        const b = coords[j + 1];
+        if (a && b && a.length >= 2 && b.length >= 2) {
+          remM += haversineMeters(a[0], a[1], b[0], b[1]);
+        }
+      }
+      return { nearestIdx: nearestIdx, offRouteM: minDistM, remainingM: remM };
+    }
+
     function syncNavTelemetryToHUD(lat, lon) {
       const mapTurnDist = document.getElementById('map-turn-dist');
       const mapDestTag = document.getElementById('map-dest-tag');
@@ -18536,20 +18600,41 @@
         return;
       }
 
-      const displayDistM = navState.totalDistM > 0 ? navState.totalDistM : straightRemM;
-      let etaSec = navState.totalDurS > 0 ? navState.totalDurS : Math.round(straightRemM / 8.8);
-      if (state.gpsSpeed > 18 && straightRemM > 150) {
+      const hasRoadGeom = !navState.usingOfflineFallback && Array.isArray(navState.routeCoords) && navState.routeCoords.length > 2;
+      const routeMetrics = hasRoadGeom ? computeRouteProgressMetrics(curLat, curLon, navState.routeCoords) : null;
+
+      // Auto-recalcular si el vehículo se desvía más de 95 m de la ruta trazada por carretera
+      if (routeMetrics && routeMetrics.offRouteM > 95 && state.gpsSpeed >= 10 &&
+        (Date.now() - (navState._lastRerouteAt || 0) > 20000) && !navState._isCalculatingRoute) {
+        navState._lastRerouteAt = Date.now();
+        fetchJoyDrivingRoute(curLat, curLon, dest.lat, dest.lon, { silentPreview: true });
+      }
+
+      let displayDistM = navState.totalDistM > 0 ? navState.totalDistM : straightRemM;
+      if (routeMetrics && routeMetrics.offRouteM < 180 && routeMetrics.remainingM > 20) {
+        displayDistM = routeMetrics.remainingM;
+      }
+      let etaSec = navState.totalDurS > 0
+        ? (navState.totalDistM > 0 ? Math.round(navState.totalDurS * Math.min(1, displayDistM / navState.totalDistM)) : navState.totalDurS)
+        : Math.round(displayDistM / 8.8);
+      if (state.gpsSpeed > 18 && displayDistM > 150) {
         const mps = (state.gpsSpeed * 1000) / 3600;
         etaSec = Math.round(displayDistM / Math.max(mps, 4));
       }
 
       let nextStep = null;
-      let nextStepDist = straightRemM;
+      let nextStepDist = displayDistM;
       const steps = navState.routeSteps || [];
       if (steps.length > 0) {
-        let bestIdx = 0;
+        const isFirstDepart = steps.length > 1 && (
+          steps[0].type === 'depart' ||
+          String(steps[0].text || '').indexOf('Inicia ruta') === 0
+        );
+        const minSearchIdx = Math.max(isFirstDepart ? 1 : 0, navState._passedStepIdx || 0);
+        const startIdx = Math.min(minSearchIdx, steps.length - 1);
+        let bestIdx = startIdx;
         let minStepDist = Infinity;
-        for (let i = 0; i < steps.length; i++) {
+        for (let i = startIdx; i < steps.length; i++) {
           const st = steps[i];
           if (typeof st.lat === 'number' && typeof st.lon === 'number') {
             const d = haversineMeters(curLat, curLon, st.lat, st.lon);
@@ -18559,11 +18644,15 @@
             }
           }
         }
-        const candidateIdx = (minStepDist < 38 && bestIdx + 1 < steps.length) ? (bestIdx + 1) : bestIdx;
+        let candidateIdx = bestIdx;
+        if (minStepDist < 36 && bestIdx + 1 < steps.length) {
+          candidateIdx = bestIdx + 1;
+          navState._passedStepIdx = candidateIdx;
+        }
         nextStep = steps[candidateIdx];
         if (nextStep && typeof nextStep.lat === 'number') {
           nextStepDist = haversineMeters(curLat, curLon, nextStep.lat, nextStep.lon);
-          if (nextStepDist < 15 && steps[candidateIdx].distM) nextStepDist = steps[candidateIdx].distM;
+          if (nextStepDist < 15 && nextStep.distM) nextStepDist = nextStep.distM;
         }
       }
 
@@ -18574,13 +18663,18 @@
         mapEtaBadge.textContent = etaStr ? (etaStr + ' · ' + totalStr) : totalStr;
       }
 
-      if (nextStep) {
-        if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(nextStep.distM && bestValidDist(nextStepDist) ? nextStepDist : nextStep.distM);
-        if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Ruta directa · ' : '') + nextStep.text;
+      if (navState._isCalculatingRoute && !hasRoadGeom) {
+        if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(straightRemM);
+        if (mapTurnStreet) mapTurnStreet.textContent = 'Calculando ruta por calles hacia ' + dest.name + '...';
+        setTurnSvgDirection('straight');
+      } else if (nextStep) {
+        const distToShow = bestValidDist(nextStepDist) ? nextStepDist : (nextStep.distM || displayDistM);
+        if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(distToShow);
+        if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Sin red · ' : '') + nextStep.text;
         setTurnSvgDirection(nextStep.dir || 'straight');
       } else {
         if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(displayDistM);
-        if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Ruta directa (sin red) hacia ' : 'Hacia ') + dest.name;
+        if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Sin conexión · Línea directa hacia ' : 'Hacia ') + dest.name;
         setTurnSvgDirection('straight');
       }
     }
@@ -18593,94 +18687,194 @@
       syncNavTelemetryToHUD(lastGpsCoords[0], lastGpsCoords[1]);
     }
 
-    async function fetchJoyDrivingRoute(fromLat, fromLon, toLat, toLon) {
+    let pendingNativeRouteCtx = null;
+    let pendingNativeRouteWatchdog = null;
+
+    function applyResolvedJoyDrivingRoute(latlngs, steps, distanceM, durationS, ctx) {
+      if (!ctx || ctx.reqId !== mapRouteNonce || !navState.activeDest) return;
+      if (pendingNativeRouteWatchdog) { clearTimeout(pendingNativeRouteWatchdog); pendingNativeRouteWatchdog = null; }
+      pendingNativeRouteCtx = null;
+      navState._isCalculatingRoute = false;
+      navState._passedStepIdx = 0;
+      navState.routeCoords = latlngs;
+      navState.routeSteps = steps;
+      navState.totalDistM = (typeof distanceM === 'number' && distanceM > 0) ? distanceM : ctx.straightM;
+      navState.totalDurS = (typeof durationS === 'number' && durationS > 0) ? durationS : Math.round(ctx.straightM / 8.8);
+      navState.usingOfflineFallback = false;
+
+      drawRouteOnJoyMap(latlngs, false);
+      if (joyMap && latlngs.length > 1 && !ctx.silentPreview) {
+        mapFollowCar = false;
+        updateRecenterButtonState();
+        try { joyMap.fitBounds(L.latLngBounds(latlngs), { padding: [54, 54], maxZoom: 16 }); } catch (e) { }
+        clearTimeout(routePreviewTimer);
+        routePreviewTimer = setTimeout(() => {
+          if (!joyPinPickMode && isDestPickerHidden() && lastManualPanAt === 0 && navState.activeDest) {
+            recenterJoyMap();
+          }
+        }, 3500);
+      }
+      saveNavState();
+      syncNavTelemetryToHUD(ctx.fromLat, ctx.fromLon);
+    }
+
+    function applyOfflineFallbackJoyRoute(ctx) {
+      if (!ctx || ctx.reqId !== mapRouteNonce || !navState.activeDest) return;
+      if (pendingNativeRouteWatchdog) { clearTimeout(pendingNativeRouteWatchdog); pendingNativeRouteWatchdog = null; }
+      pendingNativeRouteCtx = null;
+      navState._isCalculatingRoute = false;
+      if (ctx.silentPreview && !navState.usingOfflineFallback && navState.routeCoords && navState.routeCoords.length > 2) {
+        return;
+      }
+      navState.routeCoords = ctx.fallbackPts;
+      navState.routeSteps = [{
+        text: 'Línea directa hacia ' + navState.activeDest.name + ' (requiere Wi-Fi para ruta vial)',
+        dir: 'straight',
+        type: 'continue',
+        distM: ctx.straightM,
+        lat: ctx.toLat,
+        lon: ctx.toLon
+      }];
+      navState.totalDistM = ctx.straightM;
+      navState.totalDurS = Math.round(ctx.straightM / 8.8);
+      navState.usingOfflineFallback = true;
+      drawRouteOnJoyMap(ctx.fallbackPts, true);
+      if (joyMap && !ctx.silentPreview) {
+        mapFollowCar = false;
+        updateRecenterButtonState();
+        try { joyMap.fitBounds(L.latLngBounds(ctx.fallbackPts), { padding: [54, 54], maxZoom: 16 }); } catch (e) { }
+        clearTimeout(routePreviewTimer);
+        routePreviewTimer = setTimeout(() => {
+          if (!joyPinPickMode && isDestPickerHidden() && lastManualPanAt === 0 && navState.activeDest) {
+            recenterJoyMap();
+          }
+        }, 3500);
+      }
+      saveNavState();
+      syncNavTelemetryToHUD(ctx.fromLat, ctx.fromLon);
+    }
+
+    window.onNativeDrivingRoute = function (res) {
+      if (!res) return;
+      if (typeof res === 'string') {
+        try { res = JSON.parse(res); } catch (e) { return; }
+      }
+      const ctx = pendingNativeRouteCtx;
+      if (!ctx || res.reqId !== ctx.reqId || res.reqId !== mapRouteNonce || !navState.activeDest) return;
+      if (res.ok && Array.isArray(res.coords) && res.coords.length >= 2) {
+        const steps = [];
+        const rawSteps = Array.isArray(res.steps) ? res.steps : [];
+        for (let i = 0; i < rawSteps.length; i++) {
+          const st = rawSteps[i];
+          const fmt = formatOsrmManeuver({
+            maneuver: { type: st.type || 'continue', modifier: st.modifier || '' },
+            name: st.name || ''
+          });
+          steps.push({
+            text: fmt.text,
+            dir: fmt.dir,
+            type: st.type || 'continue',
+            distM: typeof st.distance === 'number' ? st.distance : 0,
+            lat: typeof st.lat === 'number' ? st.lat : ctx.toLat,
+            lon: typeof st.lon === 'number' ? st.lon : ctx.toLon
+          });
+        }
+        applyResolvedJoyDrivingRoute(res.coords, steps, res.distance, res.duration, ctx);
+      } else {
+        applyOfflineFallbackJoyRoute(ctx);
+      }
+    };
+
+    async function fetchJoyDrivingRoute(fromLat, fromLon, toLat, toLon, routeOpts) {
       const reqId = ++mapRouteNonce;
       const straightM = haversineMeters(fromLat, fromLon, toLat, toLon);
       const fallbackPts = [[fromLat, fromLon], [toLat, toLon]];
+      const silentPreview = !!(routeOpts && routeOpts.silentPreview);
+      const ctx = {
+        reqId: reqId,
+        fromLat: fromLat,
+        fromLon: fromLon,
+        toLat: toLat,
+        toLon: toLon,
+        straightM: straightM,
+        fallbackPts: fallbackPts,
+        silentPreview: silentPreview
+      };
 
-      // Muestra trazo directo inmediato mientras responde OSRM
-      navState.routeCoords = fallbackPts;
-      navState.totalDistM = straightM;
-      navState.totalDurS = Math.round(straightM / 8.8);
-      navState.usingOfflineFallback = false;
-      drawRouteOnJoyMap(fallbackPts, true);
-      syncNavTelemetryToHUD(fromLat, fromLon);
-
-      try {
-        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 6500) : null;
-        const url = 'https://router.project-osrm.org/route/v1/driving/' +
-          fromLon.toFixed(6) + ',' + fromLat.toFixed(6) + ';' +
-          toLon.toFixed(6) + ',' + toLat.toFixed(6) +
-          '?overview=full&geometries=geojson&steps=true';
-        const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-        if (timer) clearTimeout(timer);
-        if (reqId !== mapRouteNonce || !navState.activeDest) return;
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const data = await resp.json();
-        const route = data && data.routes && data.routes[0] ? data.routes[0] : null;
-        if (!route || !route.geometry || !Array.isArray(route.geometry.coordinates)) {
-          throw new Error('No route geometry');
-        }
-        const latlngs = route.geometry.coordinates.map(pt => [pt[1], pt[0]]);
-        const steps = [];
-        const leg = route.legs && route.legs[0] ? route.legs[0] : null;
-        if (leg && Array.isArray(leg.steps)) {
-          for (let i = 0; i < leg.steps.length; i++) {
-            const st = leg.steps[i];
-            const fmt = formatOsrmManeuver(st);
-            const loc = st.maneuver && Array.isArray(st.maneuver.location) ? st.maneuver.location : null;
-            steps.push({
-              text: fmt.text,
-              dir: fmt.dir,
-              distM: st.distance || 0,
-              lat: loc ? loc[1] : toLat,
-              lon: loc ? loc[0] : toLon
-            });
-          }
-        }
-        navState.routeCoords = latlngs;
-        navState.routeSteps = steps;
-        navState.totalDistM = route.distance || straightM;
-        navState.totalDurS = route.duration || Math.round(straightM / 8.8);
-        navState.usingOfflineFallback = false;
-
-        drawRouteOnJoyMap(latlngs, false);
-        if (joyMap && latlngs.length > 1) {
-          mapFollowCar = false;
-          updateRecenterButtonState();
-          try { joyMap.fitBounds(L.latLngBounds(latlngs), { padding: [54, 54], maxZoom: 16 }); } catch (e) { }
-          clearTimeout(routePreviewTimer);
-          routePreviewTimer = setTimeout(() => {
-            if (!joyPinPickMode && isDestPickerHidden() && lastManualPanAt === 0 && navState.activeDest) {
-              recenterJoyMap();
-            }
-          }, 3500);
-        }
-        saveNavState();
-        syncNavTelemetryToHUD(fromLat, fromLon);
-      } catch (err) {
-        if (reqId !== mapRouteNonce || !navState.activeDest) return;
+      navState._isCalculatingRoute = true;
+      if (!silentPreview) {
         navState.routeCoords = fallbackPts;
-        navState.routeSteps = [{ text: 'Sigue en línea hacia ' + navState.activeDest.name, dir: 'straight', distM: straightM, lat: toLat, lon: toLon }];
+        navState.routeSteps = [];
         navState.totalDistM = straightM;
         navState.totalDurS = Math.round(straightM / 8.8);
-        navState.usingOfflineFallback = true;
+        navState.usingOfflineFallback = false;
         drawRouteOnJoyMap(fallbackPts, true);
-        if (joyMap) {
-          mapFollowCar = false;
-          updateRecenterButtonState();
-          try { joyMap.fitBounds(L.latLngBounds(fallbackPts), { padding: [54, 54], maxZoom: 16 }); } catch (e) { }
-          clearTimeout(routePreviewTimer);
-          routePreviewTimer = setTimeout(() => {
-            if (!joyPinPickMode && isDestPickerHidden() && lastManualPanAt === 0 && navState.activeDest) {
-              recenterJoyMap();
-            }
-          }, 3500);
-        }
-        saveNavState();
         syncNavTelemetryToHUD(fromLat, fromLon);
       }
+
+      // Ruta nativa Android (Dispatchers.IO): intenta OSM-DE HTTPS -> OSRM HTTPS -> OSRM HTTP (inmune a CA/CORS de Chromium 61)
+      if (window.AndroidBridge && typeof window.AndroidBridge.fetchDrivingRouteAsync === 'function') {
+        pendingNativeRouteCtx = ctx;
+        if (pendingNativeRouteWatchdog) clearTimeout(pendingNativeRouteWatchdog);
+        pendingNativeRouteWatchdog = setTimeout(() => {
+          if (pendingNativeRouteCtx && pendingNativeRouteCtx.reqId === reqId) {
+            applyOfflineFallbackJoyRoute(ctx);
+          }
+        }, 14500);
+        try {
+          window.AndroidBridge.fetchDrivingRouteAsync(reqId, fromLat, fromLon, toLat, toLon);
+          return;
+        } catch (e) {
+          if (pendingNativeRouteWatchdog) { clearTimeout(pendingNativeRouteWatchdog); pendingNativeRouteWatchdog = null; }
+          pendingNativeRouteCtx = null;
+        }
+      }
+
+      // Modo navegador / escritorio: cadena multi-servidor OSRM
+      const coordsSeg = fromLon.toFixed(6) + ',' + fromLat.toFixed(6) + ';' + toLon.toFixed(6) + ',' + toLat.toFixed(6);
+      const endpoints = [
+        'https://routing.openstreetmap.de/routed-car/route/v1/driving/' + coordsSeg + '?overview=full&geometries=geojson&steps=true',
+        'https://router.project-osrm.org/route/v1/driving/' + coordsSeg + '?overview=full&geometries=geojson&steps=true'
+      ];
+
+      for (let eIdx = 0; eIdx < endpoints.length; eIdx++) {
+        try {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 6500) : null;
+          const resp = await fetch(endpoints[eIdx], ctrl ? { signal: ctrl.signal } : undefined);
+          if (timer) clearTimeout(timer);
+          if (reqId !== mapRouteNonce || !navState.activeDest) return;
+          if (!resp.ok) continue;
+          const data = await resp.json();
+          const route = data && data.routes && data.routes[0] ? data.routes[0] : null;
+          if (!route || !route.geometry || !Array.isArray(route.geometry.coordinates) || route.geometry.coordinates.length < 2) {
+            continue;
+          }
+          const latlngs = route.geometry.coordinates.map(pt => [pt[1], pt[0]]);
+          const steps = [];
+          const leg = route.legs && route.legs[0] ? route.legs[0] : null;
+          if (leg && Array.isArray(leg.steps)) {
+            for (let i = 0; i < leg.steps.length; i++) {
+              const st = leg.steps[i];
+              const fmt = formatOsrmManeuver(st);
+              const loc = st.maneuver && Array.isArray(st.maneuver.location) ? st.maneuver.location : null;
+              steps.push({
+                text: fmt.text,
+                dir: fmt.dir,
+                type: (st.maneuver && st.maneuver.type) ? st.maneuver.type : 'continue',
+                distM: st.distance || 0,
+                lat: loc ? loc[1] : toLat,
+                lon: loc ? loc[0] : toLon
+              });
+            }
+          }
+          applyResolvedJoyDrivingRoute(latlngs, steps, route.distance, route.duration, ctx);
+          return;
+        } catch (err) {
+          // Intentar siguiente servidor de ruteo
+        }
+      }
+      applyOfflineFallbackJoyRoute(ctx);
     }
 
     function pushNavRecent(dest) {
@@ -18713,6 +18907,8 @@
       lastManualPanAt = 0;
       navState.activeDest = cleanDest;
       navState.arrivedNotified = false;
+      navState._passedStepIdx = 0;
+      navState._lastRerouteAt = 0;
       pushNavRecent(cleanDest);
       saveNavState();
 
@@ -18720,12 +18916,16 @@
       setMapPinPickMode(false);
       if (state.tab !== 'map') switchTab('map');
 
+      // Inicia el cálculo vial inmediatamente (incluso si Leaflet está terminando de montarse tras teardown)
+      fetchJoyDrivingRoute(lastGpsCoords[0], lastGpsCoords[1], cleanDest.lat, cleanDest.lon);
       setTimeout(() => {
-        if (joyMap) {
-          setJoyDestinationMarker(cleanDest);
-          fetchJoyDrivingRoute(lastGpsCoords[0], lastGpsCoords[1], cleanDest.lat, cleanDest.lon);
+        if (joyMap && navState.activeDest) {
+          setJoyDestinationMarker(navState.activeDest);
+          if (navState.routeCoords && navState.routeCoords.length > 1) {
+            drawRouteOnJoyMap(navState.routeCoords, navState.usingOfflineFallback || navState._isCalculatingRoute);
+          }
         }
-      }, joyMap ? 10 : 120);
+      }, joyMap ? 10 : 180);
 
       if (!opts || !opts.silent) {
         showJoyToast('Destino fijado', cleanDest.name, 'info');
@@ -18742,6 +18942,10 @@
       navState.totalDurS = 0;
       navState.usingOfflineFallback = false;
       navState.arrivedNotified = false;
+      navState._isCalculatingRoute = false;
+      navState._passedStepIdx = 0;
+      pendingNativeRouteCtx = null;
+      if (pendingNativeRouteWatchdog) { clearTimeout(pendingNativeRouteWatchdog); pendingNativeRouteWatchdog = null; }
       clearJoyMapRouteVisuals();
       clearTimeout(routePreviewTimer);
       mapFollowCar = true;
@@ -19408,10 +19612,15 @@
 
         if (navState.activeDest) {
           setJoyDestinationMarker(navState.activeDest);
-          if (navState.routeCoords && navState.routeCoords.length > 1) {
-            drawRouteOnJoyMap(navState.routeCoords, navState.usingOfflineFallback);
+          if (navState.routeCoords && navState.routeCoords.length > 2 && !navState.usingOfflineFallback) {
+            drawRouteOnJoyMap(navState.routeCoords, false);
           } else {
-            fetchJoyDrivingRoute(lastGpsCoords[0], lastGpsCoords[1], navState.activeDest.lat, navState.activeDest.lon);
+            if (navState.routeCoords && navState.routeCoords.length > 1) {
+              drawRouteOnJoyMap(navState.routeCoords, true);
+            }
+            if (!navState._isCalculatingRoute) {
+              fetchJoyDrivingRoute(lastGpsCoords[0], lastGpsCoords[1], navState.activeDest.lat, navState.activeDest.lon);
+            }
           }
         }
 
@@ -21582,8 +21791,26 @@
           state._posAnchorSec = ((state.songProgressPct || 0) / 100) * dur;
           state._posAnchorTs = nowMs;
         }
+        // Si BT reportó posición congelada (ej: video en el teléfono interrumpió la música), no extrapolar hacia adelante
+        if (curSong.isLiveBt && state._btClockFrozen) {
+          if (window.AndroidBridge && typeof window.AndroidBridge.syncBtMusicNow === 'function' &&
+            nowMs - (state._lastBtPollSyncMs || 0) >= 2500) {
+            state._lastBtPollSyncMs = nowMs;
+            try { window.AndroidBridge.syncBtMusicNow(); } catch (e) { }
+          }
+          return;
+        }
         const elapsedSec = state._posAnchorSec + Math.max(0, (nowMs - state._posAnchorTs) / 1000);
         const clampedSec = curSong.isLiveBt ? Math.min(dur - 0.5, elapsedSec) : Math.min(dur, elapsedSec);
+        // Sondeo proactivo en cambio natural de canción BT (al acercarse al final o cada 4.5 s)
+        if (curSong.isLiveBt && window.AndroidBridge && typeof window.AndroidBridge.syncBtMusicNow === 'function') {
+          const nearTrackEnd = elapsedSec >= (dur - 2.0);
+          const pollGapMs = nearTrackEnd ? 1800 : 4500;
+          if (nowMs - (state._lastBtPollSyncMs || 0) >= pollGapMs) {
+            state._lastBtPollSyncMs = nowMs;
+            try { window.AndroidBridge.syncBtMusicNow(); } catch (e) { }
+          }
+        }
         const nextFloor = Math.floor(clampedSec);
         if (nextFloor !== state._lastRenderedAudioSec || state._lastRenderedAudioKey !== tKey) {
           state._lastRenderedAudioSec = nextFloor;
