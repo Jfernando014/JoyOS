@@ -13,6 +13,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.location.LocationManager
 import android.os.ParcelUuid
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
@@ -23,10 +24,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class ObdState(
@@ -43,22 +46,30 @@ data class ObdState(
 )
 
 /**
- * Dual-mode OBD2 telemetry manager engineered for Vgate iCar Pro BT 4.0 (ELM327 V2.3):
- * 1. Tries Classic BT SPP (`ANDROID-VLINK`, `Vgate`, `OBDII`, `ELM327`, RFCOMM 00001101)
- * 2. Automatically falls back to BLE GATT (`IOS-VLINK`, service 000018F0 / FFE0 / FFF0)
- *    which solves pairing issues on AC8227L head units.
- *
- * Never emits synthetic/hardcoded coolant (88°C) or voltage (14.1V) when disconnected.
+ * Dual-mode OBD2 telemetry manager engineered for Vgate iCar Pro BLE 4.0 Dual & ELM327 adapters:
+ * 1. BLE GATT (`IOS-Vlink` / Vgate 18F0 / FFE0 / FFF0 / Nordic UART / generic Notify+Write)
+ *    with zero-PIN direct connection (never conflicts with phone A2DP/HFP).
+ * 2. Classic Bluetooth SPP (`Android-Vlink` / `V-LINK` / `OBDII` / `ELM327`) with:
+ *    - Programmatic `createBond()` + Auto-PIN (`1234` / custom) hook for AC8227L ROMs without BT Settings
+ *    - 3-way RFCOMM fallback: Secure SPP -> Insecure SPP -> Reflection Channel 1
+ * 3. Persisted preferred OBD2 MAC/transport/PIN so JoyOS reconnects directly on every boot.
  */
 class ObdBleManager(
     private val context: Context,
+    private val onPrepareAutoPin: ((address: String, pin: String) -> Unit)? = null,
     private val onTelemetry: (ObdState) -> Unit
 ) {
     companion object {
         private const val TAG = "JoyOBD"
+        private const val PREFS_NAME = "joyos_obd_prefs"
+        private const val KEY_SAVED_MAC = "obd_mac"
+        private const val KEY_SAVED_NAME = "obd_name"
+        private const val KEY_SAVED_TRANSPORT = "obd_transport"
+        private const val KEY_SAVED_PIN = "obd_pin"
+
         private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
-        // Vgate iCar Pro BLE 4.0 GATT UUIDs (Primary) + Generic FFE0/FFF0 (Fallback)
+        // Known OBD2 BLE GATT service/characteristic triples
         private val VGATE_SVC_UUID: UUID = UUID.fromString("000018f0-0000-1000-8000-00805f9b34fb")
         private val VGATE_NOTIFY_UUID: UUID = UUID.fromString("00002af0-0000-1000-8000-00805f9b34fb")
         private val VGATE_WRITE_UUID: UUID = UUID.fromString("00002af1-0000-1000-8000-00805f9b34fb")
@@ -67,7 +78,34 @@ class ObdBleManager(
         private val FFF0_SVC_UUID: UUID = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb")
         private val FFF1_NOTIFY_UUID: UUID = UUID.fromString("0000fff1-0000-1000-8000-00805f9b34fb")
         private val FFF2_WRITE_UUID: UUID = UUID.fromString("0000fff2-0000-1000-8000-00805f9b34fb")
+        private val NUS_SVC_UUID: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+        private val NUS_WRITE_UUID: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
+        private val NUS_NOTIFY_UUID: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
+        private val ISSC_SVC_UUID: UUID = UUID.fromString("49535343-fe7d-4ae5-8fa9-9fafd205e455")
+        private val ISSC_NOTIFY_UUID: UUID = UUID.fromString("49535343-1e4d-4bd9-ba61-23c647249616")
+        private val ISSC_WRITE_UUID: UUID = UUID.fromString("49535343-8841-43f4-a8d4-ecbe34729bb3")
         private val CCCD_UUID: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
+        private val GENERIC_SKIP_SERVICES = setOf(
+            "00001800-0000-1000-8000-00805f9b34fb",
+            "00001801-0000-1000-8000-00805f9b34fb",
+            "0000180a-0000-1000-8000-00805f9b34fb"
+        )
+
+        fun matchesObdDeviceName(name: String?): Boolean {
+            if (name.isNullOrBlank()) return false
+            val u = name.uppercase(Locale.US)
+            return u.contains("VLINK") || u.contains("V-LINK") ||
+                u.contains("VGATE") || u.contains("ICAR") ||
+                u.contains("OBD") || u.contains("ELM") ||
+                u.contains("VEEPEAK") || u.contains("KONNWEI") || u.contains("CARISTA")
+        }
+
+        fun isLikelyBleObdName(name: String?): Boolean {
+            if (name.isNullOrBlank()) return false
+            val u = name.uppercase(Locale.US)
+            return u.contains("IOS-VLINK") || u.contains("IOS-V") || u.contains("BLE")
+        }
     }
 
     @Volatile
@@ -76,6 +114,7 @@ class ObdBleManager(
 
     private var connectionJob: Job? = null
     private val isRunning = AtomicBoolean(false)
+    private val scanPaused = AtomicBoolean(false)
     private var parentScope: CoroutineScope? = null
 
     private var sppSocket: BluetoothSocket? = null
@@ -88,17 +127,86 @@ class ObdBleManager(
     @Volatile
     private var pendingGattCmd: CompletableDeferred<String>? = null
 
+    private fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun getSavedMac(): String = prefs().getString(KEY_SAVED_MAC, "")?.trim() ?: ""
+    fun getSavedName(): String = prefs().getString(KEY_SAVED_NAME, "")?.trim() ?: ""
+    fun getSavedTransport(): String = prefs().getString(KEY_SAVED_TRANSPORT, "auto")?.trim() ?: "auto"
+    fun getSavedPin(): String = prefs().getString(KEY_SAVED_PIN, "1234")?.trim()?.ifEmpty { "1234" } ?: "1234"
+
+    fun getSetupStatusJson(): JSONObject {
+        val adapter = getAdapter()
+        val bleAvailable = try { adapter?.bluetoothLeScanner != null } catch (_: Throwable) { false }
+        val locEnabled = isLocationEnabled()
+        return JSONObject().apply {
+            put("connected", currentState.connected)
+            put("transport", currentState.transport)
+            put("deviceName", currentState.deviceName)
+            put("lastError", currentState.lastError)
+            put("rpm", currentState.rpm)
+            put("voltage", if (currentState.batteryVoltage > 5.0) currentState.batteryVoltage else JSONObject.NULL)
+            put("savedMac", getSavedMac())
+            put("savedName", getSavedName())
+            put("savedTransport", getSavedTransport())
+            put("savedPin", getSavedPin())
+            put("btEnabled", adapter?.isEnabled == true)
+            put("bleAvailable", bleAvailable)
+            put("locationEnabled", locEnabled)
+        }
+    }
+
+    fun pauseBackgroundScan(paused: Boolean) {
+        scanPaused.set(paused)
+    }
+
+    fun connectToTarget(address: String, name: String, transportHint: String, pin: String) {
+        val cleanMac = address.trim().uppercase(Locale.US)
+        val cleanPin = pin.trim().ifEmpty { "1234" }
+        val cleanMode = when (transportHint.lowercase(Locale.ROOT)) {
+            "ble", "le", "gatt" -> "ble"
+            "classic", "spp", "bredr" -> "classic"
+            else -> "auto"
+        }
+        prefs().edit()
+            .putString(KEY_SAVED_MAC, cleanMac)
+            .putString(KEY_SAVED_NAME, name.trim())
+            .putString(KEY_SAVED_TRANSPORT, cleanMode)
+            .putString(KEY_SAVED_PIN, cleanPin)
+            .apply()
+        scanPaused.set(false)
+        emitState(
+            currentState.copy(
+                connected = false,
+                transport = if (cleanMode == "ble") "connecting-ble" else "connecting-spp",
+                deviceName = name.trim().ifEmpty { cleanMac },
+                lastError = ""
+            )
+        )
+        triggerReconnect()
+    }
+
+    fun clearSavedTarget() {
+        prefs().edit()
+            .remove(KEY_SAVED_MAC)
+            .remove(KEY_SAVED_NAME)
+            .remove(KEY_SAVED_TRANSPORT)
+            .apply()
+        triggerReconnect()
+    }
+
     private fun getAdapter(): BluetoothAdapter? {
         val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         return bm?.adapter ?: BluetoothAdapter.getDefaultAdapter()
     }
 
-    private fun matchesObdDeviceName(name: String?): Boolean {
-        if (name.isNullOrBlank()) return false
-        val u = name.uppercase(Locale.US)
-        return u.contains("VLINK") || u.contains("V-LINK") ||
-            u.contains("VGATE") || u.contains("ICAR") ||
-            u.contains("OBD") || u.contains("ELM")
+    private fun isLocationEnabled(): Boolean {
+        return try {
+            val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return true
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     fun start(scope: CoroutineScope) {
@@ -106,34 +214,53 @@ class ObdBleManager(
         if (isRunning.getAndSet(true)) return
 
         connectionJob = scope.launch(Dispatchers.IO) {
-            emitState(ObdState(connected = false, transport = "scanning"))
+            emitState(currentState.copy(connected = false, transport = "scanning"))
             while (isActive && isRunning.get()) {
-                val adapter = getAdapter()
-                if (adapter == null || !adapter.isEnabled) {
-                    emitState(ObdState(connected = false, transport = "bt-disabled"))
-                    delay(5000)
+                if (scanPaused.get()) {
+                    delay(800)
                     continue
                 }
 
-                // 1. Try Classic Bluetooth SPP for paired ANDROID-VLINK / OBD devices
-                var sppSuccess = false
-                try {
-                    val obdDevice = findPairedObdDevice(adapter)
-                    if (obdDevice != null) {
-                        sppSuccess = runClassicSppSession(adapter, obdDevice)
+                val adapter = getAdapter()
+                if (adapter == null || !adapter.isEnabled) {
+                    emitState(ObdState(connected = false, transport = "bt-disabled", lastError = "Bluetooth apagado"))
+                    delay(4500)
+                    continue
+                }
+
+                val savedMac = getSavedMac()
+                val savedMode = getSavedTransport()
+                val savedPin = getSavedPin()
+                var sessionRan = false
+
+                // 0. If user explicitly selected a target OBD2 device, connect directly to it first
+                if (savedMac.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(savedMac)) {
+                    val targetDev = try { adapter.getRemoteDevice(savedMac) } catch (_: Throwable) { null }
+                    if (targetDev != null) {
+                        val targetName = getSavedName().ifBlank {
+                            try { targetDev.name ?: savedMac } catch (_: Throwable) { savedMac }
+                        }
+                        if (savedMode == "ble" || (savedMode == "auto" && isLikelyBleObdName(targetName))) {
+                            sessionRan = connectAndRunBleGatt(targetDev, targetName)
+                            if (!sessionRan && savedMode == "auto") {
+                                sessionRan = runClassicSppSession(adapter, targetDev, savedPin, allowBonding = true)
+                            }
+                        } else {
+                            sessionRan = runClassicSppSession(adapter, targetDev, savedPin, allowBonding = true)
+                            if (!sessionRan && savedMode != "classic") {
+                                sessionRan = connectAndRunBleGatt(targetDev, targetName)
+                            }
+                        }
                     }
-                } catch (_: SecurityException) {
-                    emitState(ObdState(connected = false, transport = "no-permission", lastError = "Permiso Bluetooth requerido"))
-                } catch (e: Throwable) {
-                    Log.d(TAG, "SPP attempt ended: ${e.message}")
                 }
 
                 if (!isActive || !isRunning.get()) break
+                if (scanPaused.get()) continue
 
-                // 2. Try BLE GATT Scan & Connect (IOS-VLINK / Vgate 18F0) if SPP didn't stay connected
-                if (!sppSuccess) {
+                // 1. Try BLE GATT scan & connect (preferring IOS-Vlink / 18F0 — works with ZERO PIN and zero phone conflict!)
+                if (!sessionRan) {
                     try {
-                        runBleGattScanAndSession(adapter)
+                        sessionRan = runBleGattScanAndSession(adapter, savedMac)
                     } catch (_: SecurityException) {
                         emitState(ObdState(connected = false, transport = "no-permission", lastError = "Permiso Bluetooth/Ubicación requerido"))
                     } catch (e: Throwable) {
@@ -142,7 +269,24 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                delay(6000)
+                if (scanPaused.get()) continue
+
+                // 2. Try Classic Bluetooth SPP for paired ANDROID-VLINK / V-LINK / OBD2 devices
+                if (!sessionRan) {
+                    try {
+                        val obdDevice = findPairedObdDevice(adapter)
+                        if (obdDevice != null) {
+                            sessionRan = runClassicSppSession(adapter, obdDevice, savedPin, allowBonding = false)
+                        }
+                    } catch (_: SecurityException) {
+                        emitState(ObdState(connected = false, transport = "no-permission", lastError = "Permiso Bluetooth requerido"))
+                    } catch (e: Throwable) {
+                        Log.d(TAG, "SPP attempt ended: ${e.message}")
+                    }
+                }
+
+                if (!isActive || !isRunning.get()) break
+                delay(5500)
             }
         }
     }
@@ -172,23 +316,126 @@ class ObdBleManager(
         val bonded = try { adapter.bondedDevices } catch (_: Throwable) { emptySet() } ?: emptySet()
         return bonded.firstOrNull { dev ->
             val name = dev.name ?: ""
-            // Prefer Classic/Dual device if name isn't exclusively "IOS-VLINK"
-            matchesObdDeviceName(name) && !name.equals("IOS-VLINK", ignoreCase = true)
+            matchesObdDeviceName(name) && !isLikelyBleObdName(name)
         } ?: bonded.firstOrNull { matchesObdDeviceName(it.name) }
     }
 
     @Suppress("MissingPermission")
-    private suspend fun runClassicSppSession(adapter: BluetoothAdapter, device: BluetoothDevice): Boolean {
-        val devName = try { device.name ?: "Vgate OBD2" } catch (_: Throwable) { "Vgate OBD2" }
+    private suspend fun ensureClassicBonded(device: BluetoothDevice, devName: String, pin: String): Boolean {
+        if (device.bondState == BluetoothDevice.BOND_BONDED) return true
+        return try {
+            onPrepareAutoPin?.invoke(device.address, pin)
+            emitState(
+                currentState.copy(
+                    connected = false,
+                    transport = "bonding",
+                    deviceName = devName,
+                    lastError = "Emparejando $devName (PIN $pin)..."
+                )
+            )
+            var initiated = false
+            try {
+                // Explicitly request BR/EDR Classic transport on Dual-Mode adapters (Android-Vlink)
+                val m = device.javaClass.getMethod("createBond", Int::class.javaPrimitiveType)
+                initiated = (m.invoke(device, BluetoothDevice.TRANSPORT_BREDR) as? Boolean) == true
+            } catch (_: Throwable) {}
+            if (!initiated) {
+                initiated = device.createBond()
+            }
+            if (!initiated) return device.bondState == BluetoothDevice.BOND_BONDED
+
+            val deadline = System.currentTimeMillis() + 9500L
+            while (System.currentTimeMillis() < deadline && isRunning.get()) {
+                val st = device.bondState
+                if (st == BluetoothDevice.BOND_BONDED) return true
+                if (st == BluetoothDevice.BOND_NONE && System.currentTimeMillis() > deadline - 7000L) break
+                delay(350)
+            }
+            device.bondState == BluetoothDevice.BOND_BONDED
+        } catch (e: Throwable) {
+            Log.d(TAG, "createBond handled ($devName): ${e.message}")
+            false
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun openClassicRfcommSocket(device: BluetoothDevice): Pair<BluetoothSocket?, String> {
+        var lastErr = "rfcomm_failed"
+        // Attempt 1: Standard secure SPP UUID
+        try {
+            val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
+            s.connect()
+            return s to ""
+        } catch (e: Throwable) {
+            lastErr = e.message ?: "spp_secure_failed"
+        }
+
+        // Attempt 2: Insecure SPP UUID (works on ELM327/Vgate when OEM ROM skips full bonding)
+        try {
+            val s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+            s.connect()
+            return s to ""
+        } catch (e: Throwable) {
+            lastErr = e.message ?: "spp_insecure_failed"
+        }
+
+        // Attempt 3: Direct RFCOMM Channel 1 via reflection (bypasses Android 8.1 MediaTek SDP bugs)
+        try {
+            val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
+            val s = m.invoke(device, 1) as? BluetoothSocket
+            if (s != null) {
+                s.connect()
+                return s to ""
+            }
+        } catch (e: Throwable) {
+            lastErr = e.message ?: "rfcomm_ch1_failed"
+        }
+
+        return null to lastErr
+    }
+
+    @Suppress("MissingPermission")
+    private suspend fun runClassicSppSession(
+        adapter: BluetoothAdapter,
+        device: BluetoothDevice,
+        pin: String,
+        allowBonding: Boolean
+    ): Boolean {
+        val devName = try { device.name ?: device.address } catch (_: Throwable) { "Vgate OBD2" }
         var socket: BluetoothSocket? = null
         return try {
             try { adapter.cancelDiscovery() } catch (_: Throwable) {}
-            socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
-            socket.connect()
-            sppSocket = socket
+            if (allowBonding && device.bondState != BluetoothDevice.BOND_BONDED) {
+                ensureClassicBonded(device, devName, pin)
+                delay(400)
+            }
 
-            val input = socket.inputStream
-            val output = socket.outputStream
+            emitState(
+                currentState.copy(
+                    connected = false,
+                    transport = "connecting-spp",
+                    deviceName = devName,
+                    lastError = "Abriendo canal SPP en $devName..."
+                )
+            )
+            onPrepareAutoPin?.invoke(device.address, pin)
+            val (opened, errMsg) = openClassicRfcommSocket(device)
+            if (opened == null) {
+                emitState(
+                    currentState.copy(
+                        connected = false,
+                        transport = "spp-retry",
+                        deviceName = devName,
+                        lastError = "SPP sin respuesta ($errMsg). Prueba modo BLE (IOS-Vlink)"
+                    )
+                )
+                return false
+            }
+            socket = opened
+            sppSocket = opened
+
+            val input = opened.inputStream
+            val output = opened.outputStream
             val sendFn: suspend (String) -> String = { cmd ->
                 sendSppCommand(input, output, cmd)
             }
@@ -196,6 +443,14 @@ class ObdBleManager(
             true
         } catch (e: Throwable) {
             Log.d(TAG, "Classic SPP connect failed ($devName): ${e.message}")
+            emitState(
+                currentState.copy(
+                    connected = false,
+                    transport = "spp-error",
+                    deviceName = devName,
+                    lastError = e.message ?: "Error SPP"
+                )
+            )
             false
         } finally {
             try { socket?.close() } catch (_: Throwable) {}
@@ -204,14 +459,13 @@ class ObdBleManager(
     }
 
     private fun sendSppCommand(input: InputStream, output: OutputStream, cmd: String): String {
-        // Drain any stale bytes
         while (input.available() > 0) input.read()
         output.write("$cmd\r".toByteArray(Charsets.US_ASCII))
         output.flush()
 
         val sb = StringBuilder()
         val start = System.currentTimeMillis()
-        while (System.currentTimeMillis() - start < 900) {
+        while (System.currentTimeMillis() - start < 950) {
             if (input.available() > 0) {
                 val b = input.read()
                 if (b == -1) break
@@ -226,18 +480,51 @@ class ObdBleManager(
     }
 
     @Suppress("MissingPermission")
-    private suspend fun runBleGattScanAndSession(adapter: BluetoothAdapter) {
-        val scanner = adapter.bluetoothLeScanner ?: return
-        val foundDevice = CompletableDeferred<BluetoothDevice?>()
+    private suspend fun runBleGattScanAndSession(adapter: BluetoothAdapter, savedMac: String): Boolean {
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) {
+            emitState(currentState.copy(connected = false, transport = "ble-unsupported", lastError = "Escáner BLE no disponible en este chip"))
+            return false
+        }
+
         val vgateParcel = ParcelUuid(VGATE_SVC_UUID)
+        val ffe0Parcel = ParcelUuid(FFE0_SVC_UUID)
+        val fff0Parcel = ParcelUuid(FFF0_SVC_UUID)
+
+        data class BleCand(val device: BluetoothDevice, val name: String, val score: Int)
+        val candidates = ConcurrentHashMap<String, BleCand>()
+        val instantPick = CompletableDeferred<BleCand>()
 
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
                 val dev = result?.device ?: return
-                val devName = result.scanRecord?.deviceName ?: try { dev.name } catch (_: Throwable) { null }
-                val hasVgateUuid = result.scanRecord?.serviceUuids?.contains(vgateParcel) == true
-                if (hasVgateUuid || matchesObdDeviceName(devName)) {
-                    if (!foundDevice.isCompleted) foundDevice.complete(dev)
+                val addr = dev.address ?: return
+                val recName = result.scanRecord?.deviceName?.trim()
+                val devName = if (!recName.isNullOrEmpty()) recName else (try { dev.name?.trim() } catch (_: Throwable) { null } ?: "")
+                val uuids = result.scanRecord?.serviceUuids
+                val hasKnownUuid = uuids != null && (
+                    uuids.contains(vgateParcel) ||
+                        uuids.contains(ffe0Parcel) ||
+                        uuids.contains(fff0Parcel)
+                    )
+                val isObd = hasKnownUuid || matchesObdDeviceName(devName) || (savedMac.isNotEmpty() && addr.equals(savedMac, ignoreCase = true))
+                if (!isObd) return
+
+                var score = 10
+                if (savedMac.isNotEmpty() && addr.equals(savedMac, ignoreCase = true)) score += 100
+                if (isLikelyBleObdName(devName)) score += 55
+                if (hasKnownUuid) score += 45
+                if (devName.uppercase(Locale.US).contains("ANDROID-VLINK")) score -= 20
+
+                val label = devName.ifEmpty { "IOS-Vlink BLE" }
+                val cand = BleCand(dev, label, score)
+                val prev = candidates[addr]
+                if (prev == null || cand.score > prev.score) {
+                    candidates[addr] = cand
+                }
+                // Stop waiting immediately only for a high-confidence BLE endpoint (IOS-Vlink or 18F0/FFE0/FFF0)
+                if (score >= 55 && !instantPick.isCompleted) {
+                    instantPick.complete(cand)
                 }
             }
         }
@@ -247,91 +534,160 @@ class ObdBleManager(
             .build()
 
         scanner.startScan(null, settings, callback)
-        val targetDevice = withTimeoutOrNull(5500) { foundDevice.await() }
+        withTimeoutOrNull(4500) { instantPick.await() }
         try { scanner.stopScan(callback) } catch (_: Throwable) {}
 
-        if (targetDevice == null) {
-            emitState(currentState.copy(connected = false, transport = "ble-idle"))
-            return
+        val ranked = candidates.values.sortedByDescending { it.score }
+        if (ranked.isEmpty()) {
+            val hint = if (!isLocationEnabled()) "Activa Ubicación en Android para detectar BLE" else ""
+            emitState(currentState.copy(connected = false, transport = "ble-idle", lastError = hint))
+            return false
         }
 
-        val devName = try { targetDevice.name ?: "IOS-VLINK BLE" } catch (_: Throwable) { "IOS-VLINK BLE" }
-        val connectedReady = CompletableDeferred<Boolean>()
-        gattReady.set(false)
-        gattWriteChar = null
-
-        val gattCallback = object : BluetoothGattCallback() {
-            override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
-                if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    Log.d(TAG, "BLE GATT connected to $devName, discovering services...")
-                    gatt.discoverServices()
-                } else {
-                    gattReady.set(false)
-                    if (!connectedReady.isCompleted) connectedReady.complete(false)
-                    pendingGattCmd?.complete("")
-                }
+        for (cand in ranked.take(3)) {
+            if (!isRunning.get() || scanPaused.get()) return false
+            if (connectAndRunBleGatt(cand.device, cand.name)) {
+                return true
             }
+        }
+        return false
+    }
 
-            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-                if (status != BluetoothGatt.GATT_SUCCESS) {
-                    if (!connectedReady.isCompleted) connectedReady.complete(false)
-                    return
+    @Suppress("MissingPermission")
+    private suspend fun connectAndRunBleGatt(targetDevice: BluetoothDevice, devName: String): Boolean {
+        for (attempt in 1..2) {
+            if (!isRunning.get() || scanPaused.get()) return false
+            emitState(
+                currentState.copy(
+                    connected = false,
+                    transport = "connecting-ble",
+                    deviceName = devName,
+                    lastError = if (attempt == 1) "Conectando BLE GATT a $devName..." else "Reintentando BLE GATT ($devName)..."
+                )
+            )
+            val connectedReady = CompletableDeferred<Boolean>()
+            val servicesTrigger = CompletableDeferred<BluetoothGatt?>()
+            var lastGattStatus = 0
+            gattReady.set(false)
+            gattWriteChar = null
+
+            val gattCallback = object : BluetoothGattCallback() {
+                override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                    lastGattStatus = status
+                    if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                        Log.d(TAG, "BLE GATT connected to $devName")
+                        if (!servicesTrigger.isCompleted) servicesTrigger.complete(gatt)
+                    } else {
+                        gattReady.set(false)
+                        if (!servicesTrigger.isCompleted) servicesTrigger.complete(null)
+                        if (!connectedReady.isCompleted) connectedReady.complete(false)
+                        pendingGattCmd?.complete("")
+                    }
                 }
-                val setupOk = configureGattCharacteristics(gatt)
-                if (!setupOk && !connectedReady.isCompleted) {
-                    connectedReady.complete(false)
+
+                override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                    if (status != BluetoothGatt.GATT_SUCCESS) {
+                        if (!connectedReady.isCompleted) connectedReady.complete(false)
+                        return
+                    }
+                    val setupResult = configureGattCharacteristics(gatt)
+                    when (setupResult) {
+                        2 -> { // Immediate ready (no CCCD descriptor needed)
+                            gattReady.set(true)
+                            if (!connectedReady.isCompleted) connectedReady.complete(true)
+                        }
+                        0 -> {
+                            if (!connectedReady.isCompleted) connectedReady.complete(false)
+                        }
+                        // 1 -> waiting for onDescriptorWrite callback
+                    }
                 }
-            }
 
-            override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-                gattReady.set(status == BluetoothGatt.GATT_SUCCESS)
-                if (!connectedReady.isCompleted) connectedReady.complete(status == BluetoothGatt.GATT_SUCCESS)
-            }
+                override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                    val ok = (status == BluetoothGatt.GATT_SUCCESS)
+                    gattReady.set(ok)
+                    if (!connectedReady.isCompleted) connectedReady.complete(ok)
+                }
 
-            @Deprecated("Deprecated in Java")
-            override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-                val chunk = characteristic.value?.toString(Charsets.US_ASCII) ?: return
-                synchronized(gattBuffer) {
-                    gattBuffer.append(chunk)
-                    val endIdx = gattBuffer.indexOf(">")
-                    if (endIdx >= 0) {
-                        val resp = gattBuffer.substring(0, endIdx).trim()
-                        gattBuffer.clear()
-                        pendingGattCmd?.complete(resp)
+                @Deprecated("Deprecated in Java")
+                override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+                    val chunk = characteristic.value?.toString(Charsets.US_ASCII) ?: return
+                    synchronized(gattBuffer) {
+                        gattBuffer.append(chunk)
+                        val endIdx = gattBuffer.indexOf(">")
+                        if (endIdx >= 0) {
+                            val resp = gattBuffer.substring(0, endIdx).trim()
+                            gattBuffer.clear()
+                            pendingGattCmd?.complete(resp)
+                        }
                     }
                 }
             }
-        }
 
-        val gatt = try {
-            targetDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-        } catch (e: Throwable) {
-            Log.w(TAG, "connectGatt error: ${e.message}")
-            null
-        }
-        if (gatt == null) return
-        activeGatt = gatt
+            val gatt = try {
+                targetDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            } catch (e: Throwable) {
+                Log.w(TAG, "connectGatt error: ${e.message}")
+                null
+            }
+            if (gatt == null) return false
+            activeGatt = gatt
 
-        try {
-            val ready = withTimeoutOrNull(8000) { connectedReady.await() } ?: false
-            if (!ready || gattWriteChar == null) {
-                Log.d(TAG, "BLE GATT setup timed out or incompatible on $devName")
-                return
+            try {
+                val connectedGatt = withTimeoutOrNull(6500) { servicesTrigger.await() }
+                if (connectedGatt != null) {
+                    // Android 8.1 MediaTek BLE stack requires a short settle delay before discoverServices()
+                    delay(280)
+                    connectedGatt.discoverServices()
+                }
+
+                val ready = if (connectedGatt != null) {
+                    withTimeoutOrNull(6500) { connectedReady.await() } ?: false
+                } else {
+                    false
+                }
+
+                if (ready && gattWriteChar != null) {
+                    delay(180)
+                    initializeAndPollElm327(devName, "ble-gatt") { cmd ->
+                        sendGattCommand(gatt, cmd)
+                    }
+                    return true
+                } else {
+                    Log.d(TAG, "BLE GATT attempt $attempt failed on $devName (status=$lastGattStatus)")
+                    if (attempt == 1 && (lastGattStatus == 133 || lastGattStatus == 8 || lastGattStatus == 0)) {
+                        closeGatt()
+                        delay(500)
+                        continue
+                    }
+                    emitState(
+                        currentState.copy(
+                            connected = false,
+                            transport = "ble-retry",
+                            deviceName = devName,
+                            lastError = "BLE GATT sin respuesta (code $lastGattStatus)"
+                        )
+                    )
+                    return false
+                }
+            } finally {
+                closeGatt()
             }
-            initializeAndPollElm327(devName, "ble-gatt") { cmd ->
-                sendGattCommand(gatt, cmd)
-            }
-        } finally {
-            closeGatt()
         }
+        return false
     }
 
+    /**
+     * Returns 1 if waiting for onDescriptorWrite, 2 if immediately ready (no CCCD), 0 if incompatible.
+     */
     @Suppress("MissingPermission", "DEPRECATION")
-    private fun configureGattCharacteristics(gatt: BluetoothGatt): Boolean {
+    private fun configureGattCharacteristics(gatt: BluetoothGatt): Int {
         val candidates = listOf(
             Triple(VGATE_SVC_UUID, VGATE_NOTIFY_UUID, VGATE_WRITE_UUID),
             Triple(FFE0_SVC_UUID, FFE1_CHAR_UUID, FFE1_CHAR_UUID),
-            Triple(FFF0_SVC_UUID, FFF1_NOTIFY_UUID, FFF2_WRITE_UUID)
+            Triple(FFF0_SVC_UUID, FFF1_NOTIFY_UUID, FFF2_WRITE_UUID),
+            Triple(NUS_SVC_UUID, NUS_NOTIFY_UUID, NUS_WRITE_UUID),
+            Triple(ISSC_SVC_UUID, ISSC_NOTIFY_UUID, ISSC_WRITE_UUID)
         )
         var notifyChar: BluetoothGattCharacteristic? = null
         var writeChar: BluetoothGattCharacteristic? = null
@@ -346,17 +702,44 @@ class ObdBleManager(
                 break
             }
         }
-        if (notifyChar == null || writeChar == null) return false
+
+        // Generic fallback: discover any non-standard service with a Notify/Indicate + Write characteristic
+        if (notifyChar == null || writeChar == null) {
+            for (svc in gatt.services ?: emptyList()) {
+                val svcStr = svc.uuid.toString().lowercase(Locale.ROOT)
+                if (GENERIC_SKIP_SERVICES.contains(svcStr)) continue
+                var foundN: BluetoothGattCharacteristic? = null
+                var foundW: BluetoothGattCharacteristic? = null
+                for (ch in svc.characteristics ?: emptyList()) {
+                    val p = ch.properties
+                    val canNotify = (p and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE)) != 0
+                    val canWrite = (p and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0
+                    if (canNotify && foundN == null) foundN = ch
+                    if (canWrite && foundW == null) foundW = ch
+                }
+                if (foundN != null && foundW != null) {
+                    notifyChar = foundN
+                    writeChar = foundW
+                    break
+                }
+            }
+        }
+
+        if (notifyChar == null || writeChar == null) return 0
 
         gattWriteChar = writeChar
         gatt.setCharacteristicNotification(notifyChar, true)
         val cccd = notifyChar.getDescriptor(CCCD_UUID)
         if (cccd != null) {
-            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-            return gatt.writeDescriptor(cccd)
+            val hasNotify = (notifyChar.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+            cccd.value = if (hasNotify) {
+                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            } else {
+                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+            }
+            return if (gatt.writeDescriptor(cccd)) 1 else 0
         }
-        gattReady.set(true)
-        return true
+        return 2
     }
 
     @Suppress("MissingPermission", "DEPRECATION")
@@ -380,7 +763,7 @@ class ObdBleManager(
             pendingGattCmd = null
             return ""
         }
-        val res = withTimeoutOrNull(1400) { deferred.await() } ?: ""
+        val res = withTimeoutOrNull(1500) { deferred.await() } ?: ""
         pendingGattCmd = null
         return res
     }
@@ -391,7 +774,7 @@ class ObdBleManager(
         sendCmd: suspend (String) -> String
     ) {
         sendCmd("ATZ")
-        delay(280)
+        delay(320)
         sendCmd("ATE0")
         sendCmd("ATL0")
         sendCmd("ATS0")

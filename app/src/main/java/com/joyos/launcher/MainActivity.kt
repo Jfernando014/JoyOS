@@ -6,6 +6,9 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.ComponentName
@@ -14,6 +17,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.location.LocationManager
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -25,6 +29,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
 import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
@@ -193,6 +198,16 @@ class MainActivity : ComponentActivity() {
             onEnsureOemBtRouted = { manual -> oemBtRouter.ensureBtAudioRouted(manual) },
             onNotifyRadioOpened = { oemBtRouter.notifyRadioOpened() },
             onSyncBtMusicNow = { runOnUiThread { pollActiveBluetoothMedia(forceRefresh = true) } },
+            onStartObdBtScan = { startInteractiveBtScan() },
+            onStopObdBtScan = { stopInteractiveBtScan() },
+            onConnectObdDevice = { addr, name, transport, pin -> connectObdTargetFromUi(addr, name, transport, pin) },
+            onForgetObdDevice = {
+                try { obdManager.clearSavedTarget() } catch (_: Throwable) {}
+            },
+            onGetObdSetupStatus = {
+                try { obdManager.getSetupStatusJson().toString() } catch (_: Throwable) { "{}" }
+            },
+            onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
             onDialCallAction = { number -> dialBtHfpCall(number) }
@@ -225,7 +240,10 @@ class MainActivity : ComponentActivity() {
             }
         )
 
-        obdManager = ObdBleManager(this) { obd ->
+        obdManager = ObdBleManager(
+            context = this,
+            onPrepareAutoPin = { addr, pin -> armAutoPinForAddress(addr, pin) }
+        ) { obd ->
             try {
                 if (!gpsManager.currentGpsData.hasFix && obd.connected && obd.speedKmh > 0) {
                     dspEngine.onSpeedUpdated(obd.speedKmh)
@@ -243,6 +261,7 @@ class MainActivity : ComponentActivity() {
                 put("obdConnected", obd.connected)
                 put("obdTransport", obd.transport)
                 put("obdDevice", obd.deviceName)
+                put("obdLastError", obd.lastError)
             }
             runOnUiThread {
                 try {
@@ -286,6 +305,7 @@ class MainActivity : ComponentActivity() {
         ensureAutomotivePermissions()
         registerAutomotiveMediaReceivers()
         registerConnectivityAndCallReceivers()
+        registerBtScanAndPairingReceiver()
         initBluetoothProfiles()
         JoyMediaNotificationListener.setOnListenerReadyCallback {
             runOnUiThread { attachMediaSessionsIfAllowed() }
@@ -610,6 +630,419 @@ class MainActivity : ComponentActivity() {
     private val btProfileProxies = java.util.concurrent.ConcurrentHashMap<Int, BluetoothProfile>()
     private var lastKnownPhoneBattery: Int = -1
     private var lastKnownPhoneSignal: Int = -1
+
+    // Interactive Classic + BLE 4.0 Scanner & Auto-PIN Pairing (for Vgate iCar Pro / ELM327 on AC8227L)
+    private data class ScannedBtEntry(
+        val address: String,
+        val name: String,
+        val rssi: Int,
+        val hasBle: Boolean,
+        val hasClassic: Boolean,
+        val hasVgateUuid: Boolean,
+        val bonded: Boolean,
+        val isObd: Boolean
+    )
+
+    private val scannedBtDevices = java.util.concurrent.ConcurrentHashMap<String, ScannedBtEntry>()
+    private var interactiveBleScanCallback: ScanCallback? = null
+    @Volatile private var interactiveScanActive: Boolean = false
+    @Volatile private var interactiveBleSupported: Boolean = false
+    @Volatile private var interactiveClassicStarted: Boolean = false
+    @Volatile private var lastScanPushMs: Long = 0L
+    @Volatile private var pendingAutoPinMac: String = ""
+    @Volatile private var pendingAutoPinCode: String = "1234"
+    @Volatile private var pendingAutoPinExpiresAt: Long = 0L
+
+    private val btScanStopRunnable = Runnable {
+        stopInteractiveBtScan(resumeObdBg = true)
+    }
+
+    private fun armAutoPinForAddress(address: String, pin: String) {
+        val cleanAddr = address.trim().uppercase(Locale.US)
+        if (cleanAddr.isEmpty()) return
+        pendingAutoPinMac = cleanAddr
+        pendingAutoPinCode = pin.trim().ifEmpty { "1234" }
+        pendingAutoPinExpiresAt = SystemClock.elapsedRealtime() + 30_000L
+    }
+
+    private val btScanAndPairingReceiver = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent == null) return
+            try {
+                when (intent.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        @Suppress("DEPRECATION")
+                        val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                        val addr = dev.address ?: return
+                        val rawName = intent.getStringExtra(BluetoothDevice.EXTRA_NAME)?.trim()
+                            ?: try { dev.name?.trim() } catch (_: Throwable) { null }
+                            ?: ""
+                        val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, (-70).toShort()).toInt()
+                        val devType = try { dev.type } catch (_: Throwable) { BluetoothDevice.DEVICE_TYPE_CLASSIC }
+                        val isBle = devType == BluetoothDevice.DEVICE_TYPE_LE || devType == BluetoothDevice.DEVICE_TYPE_DUAL
+                        val isClassic = devType != BluetoothDevice.DEVICE_TYPE_LE
+                        upsertScannedBtDevice(
+                            address = addr,
+                            name = rawName,
+                            rssi = rssi,
+                            hasBle = isBle,
+                            hasClassic = isClassic,
+                            hasVgateUuid = false,
+                            bonded = try { dev.bondState == BluetoothDevice.BOND_BONDED } catch (_: Throwable) { false }
+                        )
+                    }
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        if (interactiveScanActive) {
+                            pushScanResultsToJs(force = true)
+                        }
+                    }
+                    BluetoothDevice.ACTION_PAIRING_REQUEST -> {
+                        @Suppress("DEPRECATION")
+                        val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                        val addr = dev.address?.uppercase(Locale.US) ?: return
+                        val now = SystemClock.elapsedRealtime()
+                        val isTarget = addr == pendingAutoPinMac && now <= pendingAutoPinExpiresAt
+                        val isKnownObd = ObdBleManager.matchesObdDeviceName(try { dev.name } catch (_: Throwable) { null })
+                        if (isTarget || isKnownObd) {
+                            val pin = if (isTarget) pendingAutoPinCode else obdManager.getSavedPin()
+                            val variant = intent.getIntExtra(BluetoothDevice.EXTRA_PAIRING_VARIANT, BluetoothDevice.PAIRING_VARIANT_PIN)
+                            try {
+                                when (variant) {
+                                    BluetoothDevice.PAIRING_VARIANT_PIN, 7 -> {
+                                        dev.setPin(pin.toByteArray(Charsets.UTF_8))
+                                        if (isOrderedBroadcast) abortBroadcast()
+                                    }
+                                    BluetoothDevice.PAIRING_VARIANT_PASSKEY_CONFIRMATION -> {
+                                        dev.setPairingConfirmation(true)
+                                        if (isOrderedBroadcast) abortBroadcast()
+                                    }
+                                }
+                            } catch (e: Throwable) {
+                                Log.w("JoyOS", "Auto-PIN pairing warning: ${e.message}")
+                            }
+                        }
+                    }
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                        @Suppress("DEPRECATION")
+                        val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE) ?: return
+                        val addr = dev.address ?: return
+                        val bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
+                        val name = try { dev.name ?: addr } catch (_: Throwable) { addr }
+                        val prev = scannedBtDevices[addr.uppercase(Locale.US)]
+                        if (prev != null) {
+                            scannedBtDevices[addr.uppercase(Locale.US)] = prev.copy(bonded = bondState == BluetoothDevice.BOND_BONDED)
+                            pushScanResultsToJs(force = true)
+                        }
+                        val stateLabel = when (bondState) {
+                            BluetoothDevice.BOND_BONDED -> "bonded"
+                            BluetoothDevice.BOND_BONDING -> "bonding"
+                            else -> "none"
+                        }
+                        val ev = JSONObject().apply {
+                            put("address", addr)
+                            put("name", name)
+                            put("state", stateLabel)
+                        }
+                        runOnUiThread {
+                            try {
+                                webView.evaluateJavascript(
+                                    "if (typeof window.onBtBondStateChanged === 'function') window.onBtBondStateChanged($ev); if (typeof updateHardwareStatus === 'function') updateHardwareStatus();",
+                                    null
+                                )
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                Log.w("JoyOS", "btScanAndPairingReceiver warning: ${e.message}")
+            }
+        }
+    }
+
+    private fun registerBtScanAndPairingReceiver() {
+        try {
+            val filter = IntentFilter().apply {
+                priority = IntentFilter.SYSTEM_HIGH_PRIORITY
+                addAction(BluetoothDevice.ACTION_FOUND)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
+                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(btScanAndPairingReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(btScanAndPairingReceiver, filter)
+            }
+        } catch (e: Throwable) {
+            Log.w("JoyOS", "Could not register BT scan/pairing receiver: ${e.message}")
+        }
+    }
+
+    private fun upsertScannedBtDevice(
+        address: String,
+        name: String,
+        rssi: Int,
+        hasBle: Boolean,
+        hasClassic: Boolean,
+        hasVgateUuid: Boolean,
+        bonded: Boolean
+    ) {
+        val key = address.trim().uppercase(Locale.US)
+        if (key.isEmpty()) return
+        val prev = scannedBtDevices[key]
+        val mergedName = when {
+            name.isNotBlank() -> name
+            prev != null && prev.name.isNotBlank() -> prev.name
+            hasVgateUuid -> "Vgate BLE OBD2"
+            else -> ""
+        }
+        val mergedVgate = hasVgateUuid || (prev?.hasVgateUuid == true)
+        val isObd = mergedVgate || ObdBleManager.matchesObdDeviceName(mergedName)
+        // Skip nameless non-OBD BLE beacons so the list stays clean and readable in a car
+        if (mergedName.isEmpty() && !isObd) return
+        val entry = ScannedBtEntry(
+            address = key,
+            name = mergedName.ifEmpty { key },
+            rssi = if (rssi < 0) rssi else (prev?.rssi ?: -70),
+            hasBle = hasBle || (prev?.hasBle == true) || ObdBleManager.isLikelyBleObdName(mergedName),
+            hasClassic = hasClassic || (prev?.hasClassic == true),
+            hasVgateUuid = mergedVgate,
+            bonded = bonded || (prev?.bonded == true),
+            isObd = isObd
+        )
+        scannedBtDevices[key] = entry
+        pushScanResultsToJs(force = isObd && prev == null)
+    }
+
+    private fun buildScanResultsJson(): JSONObject {
+        val list = scannedBtDevices.values.sortedWith(
+            compareByDescending<ScannedBtEntry> { it.isObd }
+                .thenByDescending { it.hasVgateUuid || ObdBleManager.isLikelyBleObdName(it.name) }
+                .thenByDescending { it.bonded }
+                .thenByDescending { it.rssi }
+        )
+        val arr = JSONArray()
+        for (d in list) {
+            val preferredTransport = when {
+                d.hasVgateUuid || ObdBleManager.isLikelyBleObdName(d.name) -> "ble"
+                d.hasBle && !d.hasClassic -> "ble"
+                d.hasBle && d.hasClassic -> "dual"
+                else -> "classic"
+            }
+            arr.put(JSONObject().apply {
+                put("address", d.address)
+                put("name", d.name)
+                put("rssi", d.rssi)
+                put("hasBle", d.hasBle)
+                put("hasClassic", d.hasClassic)
+                put("hasVgateUuid", d.hasVgateUuid)
+                put("bonded", d.bonded)
+                put("isObd", d.isObd)
+                put("transport", preferredTransport)
+            })
+        }
+        val lm = try { getSystemService(Context.LOCATION_SERVICE) as? LocationManager } catch (_: Throwable) { null }
+        val locOn = try {
+            lm == null || lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Throwable) { true }
+        return JSONObject().apply {
+            put("ok", true)
+            put("scanning", interactiveScanActive)
+            put("bleSupported", interactiveBleSupported)
+            put("classicStarted", interactiveClassicStarted)
+            put("locationEnabled", locOn)
+            put("devices", arr)
+            put("obdStatus", obdManager.getSetupStatusJson())
+        }
+    }
+
+    private fun pushScanResultsToJs(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastScanPushMs < 260L) return
+        lastScanPushMs = now
+        val payload = buildScanResultsJson()
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript(
+                    "if (typeof window.onBtScanResults === 'function') window.onBtScanResults($payload);",
+                    null
+                )
+            } catch (_: Throwable) {}
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startInteractiveBtScan(): String {
+        val bm = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = btAdapter ?: bm?.adapter ?: BluetoothAdapter.getDefaultAdapter()
+        if (adapter == null) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("error", "Adaptador Bluetooth no disponible")
+            }.toString()
+        }
+        btAdapter = adapter
+        if (!adapter.isEnabled) {
+            try { adapter.enable() } catch (_: Throwable) {}
+            if (!adapter.isEnabled) {
+                return JSONObject().apply {
+                    put("ok", false)
+                    put("error", "Bluetooth está apagado en la tablet")
+                }.toString()
+            }
+        }
+
+        stopInteractiveBtScan(resumeObdBg = false)
+        obdManager.pauseBackgroundScan(true)
+        scannedBtDevices.clear()
+        interactiveScanActive = true
+        interactiveBleSupported = false
+        interactiveClassicStarted = false
+
+        // Seed already-bonded OBD2 adapters immediately so they are selectable at 0ms
+        try {
+            val bonded = adapter.bondedDevices ?: emptySet()
+            for (dev in bonded) {
+                val nm = try { dev.name ?: "" } catch (_: Throwable) { "" }
+                if (ObdBleManager.matchesObdDeviceName(nm)) {
+                    val tp = try { dev.type } catch (_: Throwable) { BluetoothDevice.DEVICE_TYPE_CLASSIC }
+                    upsertScannedBtDevice(
+                        address = dev.address ?: continue,
+                        name = nm,
+                        rssi = -55,
+                        hasBle = tp == BluetoothDevice.DEVICE_TYPE_LE || tp == BluetoothDevice.DEVICE_TYPE_DUAL,
+                        hasClassic = tp != BluetoothDevice.DEVICE_TYPE_LE,
+                        hasVgateUuid = false,
+                        bonded = true
+                    )
+                }
+            }
+        } catch (_: Throwable) {}
+
+        // 1. Start BLE 4.0 scan (discovers IOS-Vlink / Vgate 18F0 / FFE0 / FFF0 — ZERO PIN!)
+        try {
+            val scanner = adapter.bluetoothLeScanner
+            if (scanner != null) {
+                val vgateP = ParcelUuid.fromString("000018f0-0000-1000-8000-00805f9b34fb")
+                val ffe0P = ParcelUuid.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
+                val fff0P = ParcelUuid.fromString("0000fff0-0000-1000-8000-00805f9b34fb")
+                val cb = object : ScanCallback() {
+                    override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                        val dev = result?.device ?: return
+                        val addr = dev.address ?: return
+                        val recName = result.scanRecord?.deviceName?.trim()
+                        val devName = if (!recName.isNullOrEmpty()) recName else (try { dev.name?.trim() } catch (_: Throwable) { null } ?: "")
+                        val uuids = result.scanRecord?.serviceUuids
+                        val hasVgate = uuids != null && (uuids.contains(vgateP) || uuids.contains(ffe0P) || uuids.contains(fff0P))
+                        upsertScannedBtDevice(
+                            address = addr,
+                            name = devName,
+                            rssi = result.rssi,
+                            hasBle = true,
+                            hasClassic = false,
+                            hasVgateUuid = hasVgate,
+                            bonded = try { dev.bondState == BluetoothDevice.BOND_BONDED } catch (_: Throwable) { false }
+                        )
+                    }
+                }
+                interactiveBleScanCallback = cb
+                val settings = ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                    .build()
+                scanner.startScan(null, settings, cb)
+                interactiveBleSupported = true
+            }
+        } catch (e: Throwable) {
+            Log.w("JoyOS", "Interactive BLE scan warning: ${e.message}")
+        }
+
+        // 2. Start Classic Bluetooth discovery (discovers Android-Vlink / V-LINK / OBDII / phones)
+        try {
+            if (adapter.isDiscovering) adapter.cancelDiscovery()
+            interactiveClassicStarted = adapter.startDiscovery()
+        } catch (e: Throwable) {
+            Log.w("JoyOS", "Interactive Classic discovery warning: ${e.message}")
+        }
+
+        mediaPollHandler.removeCallbacks(btScanStopRunnable)
+        mediaPollHandler.postDelayed(btScanStopRunnable, 12_000L)
+        val initialPayload = buildScanResultsJson()
+        pushScanResultsToJs(force = true)
+        return initialPayload.toString()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun stopInteractiveBtScan(resumeObdBg: Boolean = true) {
+        mediaPollHandler.removeCallbacks(btScanStopRunnable)
+        val wasActive = interactiveScanActive
+        interactiveScanActive = false
+        try {
+            interactiveBleScanCallback?.let { cb ->
+                btAdapter?.bluetoothLeScanner?.stopScan(cb)
+            }
+        } catch (_: Throwable) {}
+        interactiveBleScanCallback = null
+        try {
+            if (btAdapter?.isDiscovering == true) {
+                btAdapter?.cancelDiscovery()
+            }
+        } catch (_: Throwable) {}
+        if (resumeObdBg) {
+            try { obdManager.pauseBackgroundScan(false) } catch (_: Throwable) {}
+        }
+        if (wasActive) {
+            pushScanResultsToJs(force = true)
+        }
+    }
+
+    private fun connectObdTargetFromUi(address: String, name: String, transport: String, pin: String): String {
+        val cleanAddr = address.trim().uppercase(Locale.US)
+        if (!BluetoothAdapter.checkBluetoothAddress(cleanAddr)) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("error", "Dirección MAC inválida")
+            }.toString()
+        }
+        stopInteractiveBtScan(resumeObdBg = false)
+        val cleanPin = pin.trim().ifEmpty { "1234" }
+        armAutoPinForAddress(cleanAddr, cleanPin)
+        val mode = when (transport.lowercase(Locale.ROOT)) {
+            "ble", "le" -> "ble"
+            "classic", "spp" -> "classic"
+            else -> if (ObdBleManager.isLikelyBleObdName(name)) "ble" else "auto"
+        }
+        obdManager.connectToTarget(cleanAddr, name, mode, cleanPin)
+        return JSONObject().apply {
+            put("ok", true)
+            put("address", cleanAddr)
+            put("name", name)
+            put("transport", mode)
+            put("pin", cleanPin)
+            put("message", if (mode == "ble") "Conectando por BLE 4.0 (sin PIN)..." else "Emparejando/conectando SPP (PIN $cleanPin)...")
+        }.toString()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun pairClassicDeviceFromUi(address: String, pin: String): Boolean {
+        val cleanAddr = address.trim().uppercase(Locale.US)
+        val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return false
+        if (!BluetoothAdapter.checkBluetoothAddress(cleanAddr)) return false
+        stopInteractiveBtScan(resumeObdBg = true)
+        val cleanPin = pin.trim().ifEmpty { "1234" }
+        armAutoPinForAddress(cleanAddr, cleanPin)
+        return try {
+            val dev = adapter.getRemoteDevice(cleanAddr)
+            if (dev.bondState == BluetoothDevice.BOND_BONDED) return true
+            try {
+                val m = dev.javaClass.getMethod("createBond", Int::class.javaPrimitiveType)
+                if ((m.invoke(dev, BluetoothDevice.TRANSPORT_BREDR) as? Boolean) == true) return true
+            } catch (_: Throwable) {}
+            dev.createBond()
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     private fun focusA2dpSinkProxy() {
         val proxy = btProfileProxies[11] ?: return
@@ -1485,6 +1918,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
         try { gpsManager.stopTracking() } catch (_: Throwable) {}
         try { obdManager.stop() } catch (_: Throwable) {}
@@ -1504,6 +1938,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
@@ -1514,6 +1949,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {}
         try { unregisterReceiver(btMediaReceiver) } catch (_: Throwable) {}
         try { unregisterReceiver(connectivityCallReceiver) } catch (_: Throwable) {}
+        try { unregisterReceiver(btScanAndPairingReceiver) } catch (_: Throwable) {}
         try {
             for ((profileId, proxy) in btProfileProxies) {
                 try { btAdapter?.closeProfileProxy(profileId, proxy) } catch (_: Throwable) {}
@@ -1644,7 +2080,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.7"
+                        userAgentString = "$baseUa JoyOS/1.1.8"
                     }
                 } catch (_: Throwable) {}
             }
