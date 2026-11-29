@@ -94,6 +94,12 @@ class AndroidBridge(
     private val onEnsureOemBtRouted: ((Boolean) -> Boolean)? = null,
     private val onNotifyRadioOpened: (() -> Unit)? = null,
     private val onSyncBtMusicNow: (() -> Unit)? = null,
+    private val onStartObdBtScan: (() -> String)? = null,
+    private val onStopObdBtScan: (() -> Unit)? = null,
+    private val onConnectObdDevice: ((String, String, String, String) -> String)? = null,
+    private val onForgetObdDevice: (() -> Unit)? = null,
+    private val onGetObdSetupStatus: (() -> String)? = null,
+    private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
     private val onDialCallAction: ((String) -> Boolean)? = null
@@ -539,6 +545,123 @@ class AndroidBridge(
         result.put("address", cleanAddr)
         result.put("message", if (ok) "Buscando y conectando teléfono del perfil..." else "No se pudo iniciar cambio automático Bluetooth")
         return result.toString()
+    }
+
+    /**
+     * Starts an interactive dual-mode Classic BT + BLE 4.0 scan inside JoyOS to discover
+     * Vgate iCar Pro (`IOS-Vlink` / `Android-Vlink`) and nearby Bluetooth devices without
+     * relying on stripped AC8227L OEM Settings.
+     */
+    @JavascriptInterface
+    fun startObdBluetoothScan(): String {
+        return try {
+            onStartObdBtScan?.invoke() ?: "{\"ok\":false,\"error\":\"Scanner no inicializado\"}"
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("error", e.message ?: "Error al iniciar escaneo")
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun stopObdBluetoothScan(): Boolean {
+        return try {
+            onStopObdBtScan?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Saves the selected OBD2 adapter (BLE or Classic SPP) and initiates immediate connection
+     * with automatic PIN injection (default 1234) when Classic bonding is needed.
+     */
+    @JavascriptInterface
+    fun connectObdDevice(address: String, name: String, transport: String, pin: String): String {
+        return try {
+            onConnectObdDevice?.invoke(address, name, transport, pin)
+                ?: "{\"ok\":false,\"error\":\"Motor OBD2 no disponible\"}"
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("error", e.message ?: "Error al conectar OBD2")
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun forgetObdDevice(): Boolean {
+        return try {
+            onForgetObdDevice?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun getObdSetupStatus(): String {
+        return try {
+            onGetObdSetupStatus?.invoke() ?: "{}"
+        } catch (_: Throwable) {
+            "{}"
+        }
+    }
+
+    @JavascriptInterface
+    fun pairBluetoothDevice(address: String, pin: String): Boolean {
+        return try {
+            onPairBluetoothDevice?.invoke(address, pin) == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Launches the head unit's factory Bluetooth phone app (if installed) instead of
+     * falling back to stripped Android Settings where the Bluetooth row was removed.
+     */
+    @JavascriptInterface
+    fun openOemBluetoothApp(): Boolean {
+        return try {
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val activities = packageManager.queryIntentActivities(mainIntent, 0)
+            var best: ComponentName? = null
+            var bestScore = 0
+            for (ri in activities) {
+                val ai = ri.activityInfo ?: continue
+                val pkg = ai.packageName ?: continue
+                if (pkg == context.packageName) continue
+                val cls = ai.name ?: ""
+                val label = try { ri.loadLabel(packageManager)?.toString() ?: "" } catch (_: Throwable) { "" }
+                val low = "$pkg/$cls $label".lowercase(Locale.ROOT)
+                if (low.contains("btmusic") || low.contains("a2dp")) continue
+                var score = 0
+                if (pkg.contains("autochips.bluetooth") || pkg.contains("ts.bt") || pkg.contains("xyauto.bt") ||
+                    pkg.contains("syu.bt") || pkg.contains("clw.bt") || pkg.contains("btphone") || pkg.contains("gocsdk")
+                ) score += 10
+                if (low.contains("bluetooth") && !low.contains("setting")) score += 6
+                if (score > bestScore) {
+                    bestScore = score
+                    best = ComponentName(pkg, cls)
+                }
+            }
+            if (best != null) {
+                val intent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    component = best
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            } else {
+                openBluetoothSettings()
+            }
+        } catch (_: Throwable) {
+            openBluetoothSettings()
+        }
     }
 
     /**
@@ -1535,9 +1658,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.7"
+            pInfo.versionName ?: "1.1.8"
         } catch (_: Throwable) {
-            "1.1.7"
+            "1.1.8"
         }
     }
 

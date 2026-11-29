@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.7 -->
-  <title>JoyOS Production v1.1.7 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.8 -->
+  <title>JoyOS Production v1.1.8 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -3550,6 +3550,7 @@
     .aj-list,
     #aj-list,
     #bt-devices-list-container,
+    #bt-obd-scan-list,
     #files-items-container {
       scrollbar-width: thin;
       scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
@@ -3558,6 +3559,7 @@
     .theme-light .aj-list,
     .theme-light #aj-list,
     .theme-light #bt-devices-list-container,
+    .theme-light #bt-obd-scan-list,
     .theme-light #files-items-container {
       scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
     }
@@ -7712,7 +7714,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.7</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.8</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -9606,11 +9608,15 @@
                   <div class="flex items-center justify-between gap-2 shrink-0 mb-3">
                     <div class="inline-flex items-center gap-1 p-1 rounded-full bt-soft-item">
                       <button type="button" id="bt-right-tab-devices" onclick="switchBtRightTab('devices')"
-                        class="pressable px-3.5 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] text-slate-950">
+                        class="pressable px-3 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] text-slate-950">
                         Dispositivos
                       </button>
+                      <button type="button" id="bt-right-tab-obd" onclick="switchBtRightTab('obd')"
+                        class="pressable px-3 py-1 rounded-full text-xs font-semibold text-[var(--mute)]">
+                        OBD2
+                      </button>
                       <button type="button" id="bt-right-tab-phone" onclick="switchBtRightTab('phone')"
-                        class="pressable px-3.5 py-1 rounded-full text-xs font-semibold text-[var(--mute)]">
+                        class="pressable px-3 py-1 rounded-full text-xs font-semibold text-[var(--mute)]">
                         Teléfono
                       </button>
                     </div>
@@ -9620,7 +9626,7 @@
                         (0)</span>
                       <button onclick="scanBtDevices(this)" id="btn-bt-scan"
                         class="pressable px-3.5 py-1.5 rounded-full bt-soft-item text-xs font-semibold text-[var(--accent)]">
-                        Buscar dispositivos
+                        Buscar OBD2 / BT
                       </button>
                     </div>
                   </div>
@@ -9628,6 +9634,48 @@
                   <div id="bt-devices-list-container"
                     class="flex flex-col gap-3 my-auto overflow-y-auto pr-1 py-1 max-h-[275px]">
                     <!-- Populated dynamically by renderBluetoothDevicesList() so discovered devices stack smoothly! -->
+                  </div>
+
+                  <div id="bt-obd-scanner-pane" class="hidden flex-col gap-2.5 flex-1 min-h-0">
+                    <div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                          <span id="obd-scan-status-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                          <span id="obd-scan-status-title" class="font-sora font-semibold text-xs text-[var(--ink)] truncate">OBD2 en espera (Vgate iCar Pro)</span>
+                        </div>
+                        <div id="obd-scan-status-sub" class="text-[11px] text-[var(--mute)] mt-0.5 truncate">Escanea BLE 4.0 (IOS-Vlink, sin PIN) o Clásico (Android-Vlink, PIN 1234)</div>
+                      </div>
+                      <button type="button" id="btn-obd-forget" onclick="forgetSavedObdDevice()"
+                        class="hidden pressable px-2.5 py-1 rounded-lg border border-[var(--line)] text-[11px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] shrink-0">
+                        Olvidar
+                      </button>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 shrink-0 flex-wrap">
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" id="btn-obd-scan-action" onclick="toggleObdBtScan()"
+                          class="pressable px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow-sm">
+                          Escanear OBD2 / BT
+                        </button>
+                        <button type="button" onclick="openOemBluetoothDirect()"
+                          class="pressable px-2.5 py-1.5 rounded-xl bt-soft-item text-[11px] font-semibold text-[var(--mute)] hover:text-[var(--ink)]"
+                          title="Abrir app Bluetooth de fábrica de la pantalla">
+                          App BT ↗
+                        </button>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-[11px] font-semibold text-[var(--mute)]">PIN:</span>
+                        <input id="obd-pin-input" type="text" maxlength="8" value="1234" onchange="setObdAutoPin(this.value)"
+                          style="width: 54px; text-align: center;"
+                          class="px-2 py-1 rounded-lg bt-soft-item text-xs font-mono font-bold text-[var(--ink)] border border-[var(--line)]" />
+                        <button type="button" onclick="setObdAutoPin('1234')" class="pressable px-2 py-1 rounded-lg bt-soft-item text-[10px] font-mono text-[var(--mute)]">1234</button>
+                        <button type="button" onclick="setObdAutoPin('0000')" class="pressable px-2 py-1 rounded-lg bt-soft-item text-[10px] font-mono text-[var(--mute)]">0000</button>
+                      </div>
+                    </div>
+
+                    <div id="bt-obd-scan-list" style="max-height: 185px;" class="flex flex-col gap-2 overflow-y-auto flex-1 min-h-0 pr-1 py-0.5">
+                      <!-- Populated dynamically by renderObdScannerPane() -->
+                    </div>
                   </div>
 
                   <div id="bt-dialpad-pane" class="hidden flex-col justify-between gap-2.5 flex-1 min-h-0">
@@ -11046,7 +11094,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.7';
+    const JOYOS_VERSION = '1.1.8';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -11672,9 +11720,17 @@
       btConnected: false,
       btDeviceName: '',
       btDeviceIdx: 0,
-      btRightTab: 'devices', // 'devices' | 'phone'
+      btRightTab: 'devices', // 'devices' | 'obd' | 'phone'
       phoneConnected: false,
       obdConnected: false,
+      obdLastError: '',
+      btScanning: false,
+      btScanBleSupported: true,
+      btScanLocationEnabled: true,
+      btScanDevices: [],
+      obdPin: '1234',
+      obdSavedMac: '',
+      obdSavedName: '',
       phoneBattery: -1,
       phoneSignal: -1,
       callState: 'idle', // 'idle' | 'ringing' | 'dialing' | 'active'
@@ -12265,7 +12321,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.7',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.8',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -14674,7 +14730,7 @@
     function openBluetoothDirect(rightTab) {
       state.tab = 'settings';
       state.settingsSubView = 'bt';
-      if (rightTab === 'phone' || rightTab === 'devices') {
+      if (rightTab === 'phone' || rightTab === 'devices' || rightTab === 'obd') {
         state.btRightTab = rightTab;
       }
       renderBtDialer();
@@ -14792,7 +14848,12 @@
     }
 
     function switchBtRightTab(tab) {
-      state.btRightTab = tab === 'phone' ? 'phone' : 'devices';
+      state.btRightTab = (tab === 'phone' || tab === 'obd') ? tab : 'devices';
+      if (state.btRightTab === 'obd') {
+        refreshObdSetupStatusFromBridge();
+      } else if (state.btScanning) {
+        stopObdBtScan();
+      }
       renderBtDialer();
       renderAll();
     }
@@ -15128,9 +15189,14 @@
         container.innerHTML = `
           <div class="p-6 text-center text-xs text-[var(--mute)] flex flex-col items-center gap-3">
             <span>No hay dispositivos Bluetooth vinculados en la tablet</span>
-            <button onclick="if(window.AndroidBridge&&window.AndroidBridge.openBluetoothSettings){window.AndroidBridge.openBluetoothSettings();}else if(typeof showJoyToast==='function'){showJoyToast('Bluetooth Android','Empareja desde Ajustes del sistema en la tablet','info');}" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow-md">
-              Vincular en Ajustes de Android
-            </button>
+            <div class="flex items-center gap-2">
+              <button onclick="scanBtDevices(this)" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow-md">
+                Escanear OBD2 / BT
+              </button>
+              <button onclick="openOemBluetoothDirect()" class="pressable px-3.5 py-2 rounded-xl bt-soft-item text-xs font-semibold text-[var(--ink)]">
+                App BT de fábrica ↗
+              </button>
+            </div>
           </div>
         `;
         return;
@@ -15179,16 +15245,274 @@
       }).join('');
     }
 
-    function scanBtDevices(btn) {
-      if (window.AndroidBridge && typeof window.AndroidBridge.openBluetoothSettings === 'function') {
+    function setObdAutoPin(val) {
+      const clean = String(val || '').replace(/[^0-9A-Za-z]/g, '').slice(0, 8) || '1234';
+      state.obdPin = clean;
+      const inp = document.getElementById('obd-pin-input');
+      if (inp && inp.value !== clean) inp.value = clean;
+    }
+
+    function openOemBluetoothDirect() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.openOemBluetoothApp === 'function') {
+        window.AndroidBridge.openOemBluetoothApp();
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.openBluetoothSettings === 'function') {
         window.AndroidBridge.openBluetoothSettings();
+      } else {
+        showJoyToast('Bluetooth', 'Disponible en la pantalla Android del vehículo', 'info');
+      }
+    }
+
+    function refreshObdSetupStatusFromBridge() {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getObdSetupStatus !== 'function') return;
+      try {
+        const st = JSON.parse(window.AndroidBridge.getObdSetupStatus() || '{}');
+        if (typeof st.connected === 'boolean') state.obdConnected = st.connected;
+        if (typeof st.transport === 'string' && st.transport) state.obdTransport = st.transport;
+        if (typeof st.deviceName === 'string' && st.deviceName) state.obdDevice = st.deviceName;
+        if (typeof st.lastError === 'string') state.obdLastError = st.lastError;
+        if (typeof st.savedMac === 'string') state.obdSavedMac = st.savedMac;
+        if (typeof st.savedName === 'string') state.obdSavedName = st.savedName;
+        if (typeof st.savedPin === 'string' && st.savedPin) setObdAutoPin(st.savedPin);
+        if (typeof st.bleAvailable === 'boolean') state.btScanBleSupported = st.bleAvailable;
+        if (typeof st.locationEnabled === 'boolean') state.btScanLocationEnabled = st.locationEnabled;
+      } catch (e) { }
+    }
+
+    function escapeObdHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderObdScannerPane() {
+      const dot = document.getElementById('obd-scan-status-dot');
+      const titleEl = document.getElementById('obd-scan-status-title');
+      const subEl = document.getElementById('obd-scan-status-sub');
+      const forgetBtn = document.getElementById('btn-obd-forget');
+      const scanBtn = document.getElementById('btn-obd-scan-action');
+      const listEl = document.getElementById('bt-obd-scan-list');
+      const pinInp = document.getElementById('obd-pin-input');
+
+      if (pinInp && document.activeElement !== pinInp && pinInp.value !== (state.obdPin || '1234')) {
+        pinInp.value = state.obdPin || '1234';
+      }
+
+      const activePillText = (state.theme === 'dark' && state.accentKey === 'stealth') ? 'text-white' : 'text-slate-950';
+      if (scanBtn) {
+        scanBtn.textContent = state.btScanning ? 'Detener escaneo...' : 'Escanear OBD2 / BT';
+        scanBtn.className = state.btScanning
+          ? 'pressable px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs shadow-sm'
+          : `pressable px-3.5 py-1.5 rounded-xl bg-[var(--accent)] ${activePillText} font-bold text-xs shadow-sm`;
+      }
+
+      if (forgetBtn) {
+        forgetBtn.classList.toggle('hidden', !state.obdSavedMac);
+      }
+
+      if (dot && titleEl && subEl) {
+        if (state.obdConnected) {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          const vTxt = (typeof state.voltage === 'number' && state.voltage > 5) ? (' · ' + state.voltage.toFixed(1) + ' V') : '';
+          titleEl.textContent = `Conectado (${String(state.obdTransport || 'BT').toUpperCase()}) · ${state.obdDevice || 'Vgate iCar Pro'}`;
+          subEl.textContent = `ECU activa · ${state.rpm || 0} RPM${vTxt}${state.obdSavedMac ? (' · ' + state.obdSavedMac) : ''}`;
+        } else if (state.btScanning) {
+          dot.className = 'w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0';
+          titleEl.textContent = 'Buscando Vgate iCar Pro (BLE 4.0 + Clásico)...';
+          subEl.textContent = (!state.btScanLocationEnabled)
+            ? 'Aviso: activa Ubicación en Android para detectar BLE (IOS-Vlink)'
+            : (state.btScanBleSupported ? 'Escaneando BLE GATT (sin clave) y Bluetooth Clásico (PIN ' + (state.obdPin || '1234') + ')' : 'Escaneando Bluetooth Clásico (chip sin BLE)');
+        } else if (state.obdTransport === 'bonding' || state.obdTransport === 'connecting-ble' || state.obdTransport === 'connecting-spp') {
+          dot.className = 'w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0';
+          titleEl.textContent = (state.obdTransport === 'connecting-ble' ? 'Conectando BLE 4.0 · ' : 'Emparejando / conectando SPP · ') + (state.obdDevice || state.obdSavedName || 'OBD2');
+          subEl.textContent = state.obdLastError || 'Esperando respuesta del adaptador ELM327...';
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+          titleEl.textContent = state.obdSavedMac
+            ? `Guardado: ${state.obdSavedName || state.obdSavedMac} (sin conexión)`
+            : 'OBD2 en espera (Vgate iCar Pro)';
+          subEl.textContent = state.obdLastError || 'Pulsa "Escanear OBD2 / BT" con el switch del carro en ON';
+        }
+      }
+
+      if (!listEl) return;
+      const items = Array.isArray(state.btScanDevices) ? state.btScanDevices : [];
+      if (items.length === 0) {
+        listEl.innerHTML = `
+          <div class="bt-soft-item px-4 py-4 text-center text-xs text-[var(--mute)] leading-relaxed">
+            ${state.btScanning
+              ? 'Buscando <b>IOS-Vlink</b> (BLE 4.0 sin PIN) y <b>Android-Vlink</b> (Clásico PIN 1234)...<br/>Asegúrate de que tu teléfono no esté conectado al iCar.'
+              : 'Conecta el <b>Vgate iCar Pro</b> al puerto OBD2 con el carro encendido (o switch ON) y pulsa <b>Escanear OBD2 / BT</b>.<br/><span class="text-[11px] opacity-80">JoyOS detecta BLE 4.0 sin clave y empareja Clásico con Auto-PIN 1234.</span>'}
+          </div>
+        `;
         return;
       }
-      if (!btn) return;
-      btn.textContent = 'Buscando...';
-      setTimeout(() => {
-        btn.textContent = 'Buscar dispositivos';
-      }, 1500);
+
+      listEl.innerHTML = items.map((d, idx) => {
+        const isBlePreferred = d.transport === 'ble' || d.hasVgateUuid;
+        const badgeHtml = d.isObd
+          ? (isBlePreferred
+            ? '<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">BLE 4.0 · Sin PIN</span>'
+            : '<span class="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">SPP · PIN ' + escapeObdHtml(state.obdPin || '1234') + '</span>')
+          : '<span class="px-2 py-0.5 rounded-md bg-current/10 text-[var(--mute)] text-[10px] font-semibold">BT</span>';
+        const rssiTxt = (typeof d.rssi === 'number' && d.rssi < 0) ? (` · ${d.rssi} dBm`) : '';
+        const bondTxt = d.bonded ? ' · Vinculado' : '';
+        const isSaved = state.obdSavedMac && d.address && d.address.toUpperCase() === state.obdSavedMac.toUpperCase();
+        const actionBtn = d.isObd
+          ? `<button type="button" onclick="connectScannedObdDevice(${idx})" class="pressable px-3 py-1.5 rounded-xl bg-[var(--accent)] ${activePillText} font-bold text-xs shrink-0">${state.obdConnected && isSaved ? 'Reconectar' : 'Conectar'}</button>`
+          : `<button type="button" onclick="pairScannedBtDevice(${idx})" class="pressable px-3 py-1.5 rounded-xl bt-soft-item text-xs font-semibold text-[var(--ink)] shrink-0">${d.bonded ? 'Vinculado' : 'Emparejar'}</button>`;
+        return `
+          <div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="font-sora font-semibold text-xs text-[var(--ink)] truncate">${escapeObdHtml(d.name || d.address)}</span>
+                ${badgeHtml}
+              </div>
+              <div class="text-[11px] text-[var(--mute)] font-mono mt-0.5 truncate">${escapeObdHtml(d.address)}${rssiTxt}${bondTxt}</div>
+            </div>
+            ${actionBtn}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function startObdBtScan() {
+      state.btRightTab = 'obd';
+      state.btScanning = true;
+      state.btScanDevices = [];
+      renderAll();
+      if (window.AndroidBridge && typeof window.AndroidBridge.startObdBluetoothScan === 'function') {
+        try {
+          const raw = window.AndroidBridge.startObdBluetoothScan();
+          const res = JSON.parse(raw || '{}');
+          if (res.ok === false) {
+            state.btScanning = false;
+            state.obdLastError = res.error || 'No se pudo iniciar el escaneo Bluetooth';
+            showJoyToast('Escáner OBD2', state.obdLastError, 'warn');
+            renderObdScannerPane();
+          } else {
+            window.onBtScanResults(res);
+          }
+        } catch (e) {
+          state.btScanning = false;
+          renderObdScannerPane();
+        }
+      } else {
+        // Simulación ligera solo para vista previa en navegador de escritorio
+        setTimeout(() => {
+          window.onBtScanResults({
+            ok: true,
+            scanning: false,
+            bleSupported: true,
+            locationEnabled: true,
+            devices: [
+              { address: '66:1E:11:00:4A:01', name: 'IOS-Vlink', rssi: -52, hasBle: true, hasClassic: false, hasVgateUuid: true, bonded: false, isObd: true, transport: 'ble' },
+              { address: '66:1E:11:00:4A:02', name: 'Android-Vlink', rssi: -55, hasBle: false, hasClassic: true, hasVgateUuid: false, bonded: false, isObd: true, transport: 'classic' }
+            ]
+          });
+        }, 700);
+      }
+    }
+
+    function stopObdBtScan() {
+      state.btScanning = false;
+      if (window.AndroidBridge && typeof window.AndroidBridge.stopObdBluetoothScan === 'function') {
+        try { window.AndroidBridge.stopObdBluetoothScan(); } catch (e) { }
+      }
+      renderObdScannerPane();
+    }
+
+    function toggleObdBtScan() {
+      if (state.btScanning) stopObdBtScan();
+      else startObdBtScan();
+    }
+
+    function connectScannedObdDevice(idx) {
+      const dev = (state.btScanDevices || [])[idx];
+      if (!dev) return;
+      const pin = state.obdPin || '1234';
+      const transport = (dev.transport === 'ble' || dev.hasVgateUuid) ? 'ble' : (dev.transport === 'classic' ? 'classic' : 'auto');
+      state.btScanning = false;
+      state.obdSavedMac = dev.address;
+      state.obdSavedName = dev.name || dev.address;
+      state.obdDevice = dev.name || dev.address;
+      state.obdTransport = transport === 'ble' ? 'connecting-ble' : 'connecting-spp';
+      state.obdLastError = transport === 'ble'
+        ? `Conectando por BLE 4.0 a ${dev.name} (sin PIN)...`
+        : `Emparejando ${dev.name} con Auto-PIN ${pin}...`;
+      renderObdScannerPane();
+      if (window.AndroidBridge && typeof window.AndroidBridge.connectObdDevice === 'function') {
+        try {
+          const raw = window.AndroidBridge.connectObdDevice(dev.address, dev.name || '', transport, pin);
+          const res = JSON.parse(raw || '{}');
+          showJoyToast('OBD2 · ' + (dev.name || 'iCar Pro'), res.message || res.error || 'Conectando...', res.ok ? 'info' : 'warn');
+        } catch (e) {
+          showJoyToast('OBD2', 'Error iniciando conexión con ' + (dev.name || dev.address), 'warn');
+        }
+      } else {
+        showJoyToast('OBD2 (Vista previa)', `Conectando ${dev.name} (${transport.toUpperCase()})`, 'info');
+      }
+    }
+
+    function pairScannedBtDevice(idx) {
+      const dev = (state.btScanDevices || [])[idx];
+      if (!dev) return;
+      const pin = state.obdPin || '1234';
+      if (window.AndroidBridge && typeof window.AndroidBridge.pairBluetoothDevice === 'function') {
+        const ok = !!window.AndroidBridge.pairBluetoothDevice(dev.address, pin);
+        showJoyToast('Emparejar BT', ok ? `Enviando PIN ${pin} a ${dev.name}...` : `No se pudo iniciar emparejamiento con ${dev.name}`, ok ? 'info' : 'warn');
+      }
+    }
+
+    function forgetSavedObdDevice() {
+      state.obdSavedMac = '';
+      state.obdSavedName = '';
+      state.obdLastError = '';
+      if (window.AndroidBridge && typeof window.AndroidBridge.forgetObdDevice === 'function') {
+        try { window.AndroidBridge.forgetObdDevice(); } catch (e) { }
+      }
+      showJoyToast('OBD2', 'Adaptador guardado borrado · Escaneo automático activo', 'info');
+      renderObdScannerPane();
+    }
+
+    window.onBtScanResults = function (payload) {
+      if (!payload) return;
+      if (typeof payload === 'string') {
+        try { payload = JSON.parse(payload); } catch (e) { return; }
+      }
+      if (typeof payload.scanning === 'boolean') state.btScanning = payload.scanning;
+      if (typeof payload.bleSupported === 'boolean') state.btScanBleSupported = payload.bleSupported;
+      if (typeof payload.locationEnabled === 'boolean') state.btScanLocationEnabled = payload.locationEnabled;
+      if (Array.isArray(payload.devices)) {
+        state.btScanDevices = payload.devices;
+      }
+      if (payload.obdStatus && typeof payload.obdStatus === 'object') {
+        const st = payload.obdStatus;
+        if (typeof st.savedMac === 'string') state.obdSavedMac = st.savedMac;
+        if (typeof st.savedName === 'string') state.obdSavedName = st.savedName;
+        if (typeof st.lastError === 'string' && !state.obdConnected) state.obdLastError = st.lastError;
+      }
+      if (state.tab === 'settings' && state.settingsSubView === 'bt' && state.btRightTab === 'obd') {
+        renderObdScannerPane();
+      }
+    };
+
+    window.onBtBondStateChanged = function (ev) {
+      if (!ev) return;
+      if (typeof ev === 'string') {
+        try { ev = JSON.parse(ev); } catch (e) { return; }
+      }
+      if (ev.state === 'bonded') {
+        showJoyToast('Bluetooth vinculado', `${ev.name || ev.address} emparejado correctamente`, 'ok');
+      } else if (ev.state === 'bonding') {
+        state.obdLastError = `Emparejando ${ev.name || ev.address} con PIN ${state.obdPin || '1234'}...`;
+      }
+      if (state.tab === 'settings' && state.settingsSubView === 'bt' && state.btRightTab === 'obd') {
+        renderObdScannerPane();
+      }
+    };
+
+    function scanBtDevices(btn) {
+      state.settingsSubView = 'bt';
+      state.btRightTab = 'obd';
+      startObdBtScan();
     }
 
     // --- ECUALIZADOR GRÁFICO + ESCENARIO SONORO 2D (FADER/BALANCE + SUBWOOFER) ---
@@ -20681,22 +21005,29 @@
         }
       }
       const isPhoneTab = state.btRightTab === 'phone';
+      const isObdTab = state.btRightTab === 'obd';
       const tabDevBtn = document.getElementById('bt-right-tab-devices');
+      const tabObdBtn = document.getElementById('bt-right-tab-obd');
       const tabPhoneBtn = document.getElementById('bt-right-tab-phone');
       const devListEl = document.getElementById('bt-devices-list-container');
+      const obdPaneEl = document.getElementById('bt-obd-scanner-pane');
       const dialPaneEl = document.getElementById('bt-dialpad-pane');
       const countLblEl = document.getElementById('bt-linked-count-label');
       const scanBtBtnEl = document.getElementById('btn-bt-scan');
-      if (tabDevBtn) tabDevBtn.className = !isPhoneTab
-        ? `pressable px-3.5 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] ${activePillText}`
-        : 'pressable px-3.5 py-1 rounded-full text-xs font-semibold text-[var(--mute)]';
+      if (tabDevBtn) tabDevBtn.className = (!isPhoneTab && !isObdTab)
+        ? `pressable px-3 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] ${activePillText}`
+        : 'pressable px-3 py-1 rounded-full text-xs font-semibold text-[var(--mute)]';
+      if (tabObdBtn) tabObdBtn.className = isObdTab
+        ? `pressable px-3 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] ${activePillText}`
+        : 'pressable px-3 py-1 rounded-full text-xs font-semibold text-[var(--mute)]';
       if (tabPhoneBtn) tabPhoneBtn.className = isPhoneTab
-        ? `pressable px-3.5 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] ${activePillText}`
-        : 'pressable px-3.5 py-1 rounded-full text-xs font-semibold text-[var(--mute)]';
-      if (devListEl) devListEl.className = isPhoneTab ? 'hidden' : 'flex flex-col gap-3 my-auto overflow-y-auto pr-1 py-1 max-h-[275px]';
+        ? `pressable px-3 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] ${activePillText}`
+        : 'pressable px-3 py-1 rounded-full text-xs font-semibold text-[var(--mute)]';
+      if (devListEl) devListEl.className = (isPhoneTab || isObdTab) ? 'hidden' : 'flex flex-col gap-3 my-auto overflow-y-auto pr-1 py-1 max-h-[275px]';
+      if (obdPaneEl) obdPaneEl.className = isObdTab ? 'flex flex-col gap-2.5 flex-1 min-h-0' : 'hidden';
       if (dialPaneEl) dialPaneEl.className = isPhoneTab ? 'flex flex-col justify-between gap-2.5 flex-1 min-h-0' : 'hidden';
-      if (countLblEl) countLblEl.style.display = isPhoneTab ? 'none' : '';
-      if (scanBtBtnEl) scanBtBtnEl.style.display = isPhoneTab ? 'none' : '';
+      if (countLblEl) countLblEl.style.display = (isPhoneTab || isObdTab) ? 'none' : '';
+      if (scanBtBtnEl) scanBtBtnEl.style.display = (isPhoneTab || isObdTab) ? 'none' : '';
 
       [0, 1].forEach(i => {
         const dBtn = document.getElementById('bt-dev-btn-' + i);
@@ -20708,7 +21039,8 @@
         }
       });
       if (state.tab === 'settings' && state.settingsSubView === 'bt') {
-        renderBluetoothDevicesList();
+        if (isObdTab) renderObdScannerPane();
+        else renderBluetoothDevicesList();
       }
 
       const apVal = document.getElementById('bt-card-autoplay-val');
@@ -21650,12 +21982,16 @@
       }
       if (typeof data.obdTransport === 'string') state.obdTransport = data.obdTransport;
       if (typeof data.obdDevice === 'string') state.obdDevice = data.obdDevice;
+      if (typeof data.obdLastError === 'string') state.obdLastError = data.obdLastError;
       if (typeof data.obdConnected === 'boolean') {
         state.obdConnected = data.obdConnected;
         state.sensorWaitMode = !data.obdConnected;
-        if (!data.obdConnected) {
+        if (!data.obdConnected && typeof data.obdTransport !== 'string') {
           state.obdTransport = 'disconnected';
         }
+      }
+      if (state.tab === 'settings' && state.settingsSubView === 'bt' && state.btRightTab === 'obd') {
+        renderObdScannerPane();
       }
       if (typeof data.tpmsSource === 'string') state.tpmsSource = data.tpmsSource;
       if (typeof data.tpmsDevice === 'string') state.tpmsDevice = data.tpmsDevice;
