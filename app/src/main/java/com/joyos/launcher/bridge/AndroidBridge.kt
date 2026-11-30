@@ -89,7 +89,7 @@ class AndroidBridge(
     private val onSeekMediaPosition: ((Long) -> Boolean)? = null,
     private val onConnectBluetoothDevice: ((String) -> Boolean)? = null,
     private val onDisconnectBluetoothDevice: ((String) -> Boolean)? = null,
-    private val onSwitchProfileBluetooth: ((String) -> Boolean)? = null,
+    private val onSwitchProfileBluetooth: ((String) -> String)? = null,
     private val onFocusBtAudioSink: (() -> Unit)? = null,
     private val onEnsureOemBtRouted: ((Boolean) -> Boolean)? = null,
     private val onNotifyRadioOpened: (() -> Unit)? = null,
@@ -99,6 +99,8 @@ class AndroidBridge(
     private val onConnectObdDevice: ((String, String, String, String) -> String)? = null,
     private val onForgetObdDevice: (() -> Unit)? = null,
     private val onGetObdSetupStatus: (() -> String)? = null,
+    private val onScanObdDtcsAsync: (() -> Unit)? = null,
+    private val onClearObdDtcsAsync: (() -> Unit)? = null,
     private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
@@ -529,22 +531,89 @@ class AndroidBridge(
      */
     @JavascriptInterface
     fun switchProfileBluetooth(targetAddress: String): String {
-        val result = JSONObject()
         val cleanAddr = targetAddress.trim()
         if (cleanAddr.isEmpty()) {
-            result.put("ok", false)
-            result.put("message", "Sin teléfono predeterminado asignado al perfil")
-            return result.toString()
+            return JSONObject().apply {
+                put("ok", false)
+                put("message", "Sin teléfono predeterminado asignado al perfil")
+            }.toString()
         }
-        val ok = try {
-            onSwitchProfileBluetooth?.invoke(cleanAddr) == true
+        return try {
+            onSwitchProfileBluetooth?.invoke(cleanAddr) ?: JSONObject().apply {
+                put("ok", false)
+                put("address", cleanAddr)
+                put("message", "Servicio Bluetooth no disponible")
+            }.toString()
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("address", cleanAddr)
+                put("message", e.message ?: "No se pudo iniciar cambio automático Bluetooth")
+            }.toString()
+        }
+    }
+
+    /**
+     * Persists per-profile default phone bindings in native SharedPreferences (commit sync)
+     * so ACC ignition cut never loses the profile's pinned Bluetooth phone.
+     */
+    @JavascriptInterface
+    fun saveProfileBluetooth(profileId: String, address: String, name: String): Boolean {
+        return try {
+            val cleanId = profileId.trim()
+            if (cleanId.isEmpty()) return false
+            val prefs = context.getSharedPreferences("joyos_profile_bt_prefs", Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            val cleanAddr = address.trim().uppercase(Locale.US)
+            if (cleanAddr.isEmpty()) {
+                editor.remove("addr_$cleanId").remove("name_$cleanId")
+            } else {
+                editor.putString("addr_$cleanId", cleanAddr)
+                editor.putString("name_$cleanId", name.trim())
+            }
+            editor.commit()
         } catch (_: Throwable) {
             false
         }
-        result.put("ok", ok)
-        result.put("address", cleanAddr)
-        result.put("message", if (ok) "Buscando y conectando teléfono del perfil..." else "No se pudo iniciar cambio automático Bluetooth")
-        return result.toString()
+    }
+
+    @JavascriptInterface
+    fun getProfileBluetoothMap(): String {
+        return try {
+            val prefs = context.getSharedPreferences("joyos_profile_bt_prefs", Context.MODE_PRIVATE)
+            val all = prefs.all
+            val out = JSONObject()
+            for ((k, v) in all) {
+                if (k.startsWith("addr_") && v is String && v.isNotBlank()) {
+                    val id = k.removePrefix("addr_")
+                    val name = prefs.getString("name_$id", "") ?: ""
+                    out.put(id, JSONObject().put("address", v).put("name", name))
+                }
+            }
+            out.toString()
+        } catch (_: Throwable) {
+            "{}"
+        }
+    }
+
+    @JavascriptInterface
+    fun scanObdDtcsAsync(): Boolean {
+        return try {
+            onScanObdDtcsAsync?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun clearObdDtcsAsync(): Boolean {
+        return try {
+            onClearObdDtcsAsync?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     /**
@@ -1658,9 +1727,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.8"
+            pInfo.versionName ?: "1.1.9"
         } catch (_: Throwable) {
-            "1.1.8"
+            "1.1.9"
         }
     }
 

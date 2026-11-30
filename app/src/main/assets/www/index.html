@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.8 -->
-  <title>JoyOS Production v1.1.8 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.9 -->
+  <title>JoyOS Production v1.1.9 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7714,7 +7714,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.8</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.9</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -8500,125 +8500,195 @@
               </div>
             </div>
 
-            <!-- Right Cols (7 Cols or 12 Cols in Fullscreen): Giant Interactive Speedometer -->
-            <div id="cockpit-right-gauge-col" class="col-span-7 flex items-center justify-center gap-8 pt-4">
+            <!-- Right Cols (7 Cols or 12 Cols in Fullscreen): Giant Interactive Speedometer + Cockpit Pro ECU Wings -->
+            <div id="cockpit-right-gauge-col" class="col-span-7 flex flex-col items-center justify-center gap-2 pt-1">
 
-              <!-- Left Flanking Telemetry Card (Visible only in Fullscreen Speedometer mode!) -->
-              <div id="ck-fs-left-wing"
-                class="hidden ethereal-card rounded-2xl p-4 w-48 flex-col gap-2 text-xs tabular-nums">
-                <span id="ck-fs-left-title" class="text-[var(--mute)] font-medium">Estado de Llantas</span>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span>Delantera Izq.</span><span id="ck-fs-psi-fl" class="font-semibold text-[var(--accent)]">--
-                    PSI</span>
-                </div>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span>Delantera Der.</span><span id="ck-fs-psi-fr" class="font-semibold">-- PSI</span>
-                </div>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span>Trasera Izq.</span><span id="ck-fs-psi-rl" class="font-semibold">-- PSI</span>
-                </div>
-                <div class="flex items-center justify-between pt-1">
-                  <span>Trasera Der.</span><span id="ck-fs-psi-rr" class="font-semibold">-- PSI</span>
-                </div>
-              </div>
+              <div id="cockpit-pro-stage" class="flex items-center justify-center gap-6 w-full">
 
-              <!-- Giant Speedometer Wrapper (Swipe left/right to change speedometer, Tap to toggle Fullscreen!) -->
-              <div onclick="if(!window._gaugeSwiped) toggleCockpitFullscreen()" id="cockpit-gauge-wrapper"
-                style="touch-action: pan-y;"
-                class="relative w-72 h-72 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300">
-
-                <!-- COCKPIT STYLE 1: Giant Need for Speed Most Wanted Speedometer -->
-                <svg id="ck-gauge-nfs" class="w-full h-full" viewBox="10 10 180 180">
-                  <circle cx="100" cy="100" r="86" fill="rgba(10,14,23,0.82)" stroke="rgba(255,255,255,0.15)"
-                    stroke-width="2.5" />
-                  <circle cx="100" cy="100" r="76" fill="none" stroke="#c4a262" stroke-width="2" stroke-dasharray="6 3"
-                    opacity="0.82" />
-                  <circle cx="100" cy="100" r="68" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4.5"
-                    stroke-dasharray="290 440" stroke-dashoffset="-45" stroke-linecap="round"
-                    transform="rotate(135 100 100)" />
-                  <circle cx="100" cy="100" r="68" fill="none" stroke="#ef4444" stroke-width="4.5"
-                    stroke-dasharray="62 440" stroke-dashoffset="-232" stroke-linecap="round"
-                    transform="rotate(135 100 100)" />
-                  <g id="ck-nfs-gear-grp">
-                    <rect x="82" y="52" width="36" height="20" rx="4" fill="#cbb68e" />
-                    <text id="ck-nfs-gear" x="100" y="62" fill="#0f172a" font-family="Manrope, sans-serif"
-                      font-weight="600" font-size="12.5" text-anchor="middle" dominant-baseline="central">N</text>
-                  </g>
-                  <text id="ck-nfs-speed" x="100" y="122" fill="#f8fafc" font-family="Sora, sans-serif"
-                    font-weight="200" font-size="36" class="tabular-nums" text-anchor="middle"
-                    dominant-baseline="central">0</text>
-                  <text x="100" y="145" fill="var(--accent)" font-family="Manrope, sans-serif" font-weight="600"
-                    font-size="10.5" class="joy-speed-unit" text-anchor="middle">km/h</text>
-                  <text id="ck-nfs-rpm-sub" x="100" y="162" fill="#94a3b8" font-family="Manrope, sans-serif"
-                    font-weight="500" font-size="8.5" class="tabular-nums" text-anchor="middle">-- rpm · -- °C</text>
-                  <g id="ck-nfs-needle" transform="rotate(-135 100 100)">
-                    <polygon points="98,108 102,108 100.8,30 99.2,30" fill="var(--accent)" />
-                  </g>
-                  <circle cx="100" cy="100" r="6.5" fill="#1e293b" stroke="#c4a262" stroke-width="2" />
-                </svg>
-
-                <!-- COCKPIT STYLE 2: Giant Minimalist Speedometer Arc -->
-                <div id="ck-gauge-arc" class="hidden relative w-full h-full items-center justify-center">
-                  <svg class="w-full h-full" viewBox="0 0 260 260">
-                    <circle cx="130" cy="130" r="108" fill="none" stroke="var(--arc-track)" stroke-width="4.5"
-                      stroke-dasharray="452 680" stroke-linecap="round" transform="rotate(150 130 130)" />
-                    <circle id="cockpit-cyan-arc" cx="130" cy="130" r="108" fill="none" stroke="var(--accent)"
-                      stroke-width="4.5" stroke-dasharray="0 680" stroke-linecap="round" transform="rotate(150 130 130)"
-                      style="transition: stroke-dasharray 90ms linear;" />
-                  </svg>
-                  <div class="absolute inset-0 flex flex-col items-center justify-center text-center pt-3">
-                    <div id="cockpit-big-speed" class="text-8xl speed-hero">0</div>
-                    <div class="joy-speed-unit text-xs opacity-60 font-medium mt-2">km/h</div>
-                    <div id="cockpit-gear-rpm" class="text-sm font-bold text-[var(--accent)] mt-3 tabular-nums">
-                      N · -- rpm
+                <!-- Left Flanking Telemetry Card (Visible only in Fullscreen Speedometer Pro mode!) -->
+                <div id="ck-fs-left-wing"
+                  style="width: 226px;"
+                  class="hidden ethereal-card rounded-2xl p-3.5 flex-col gap-2 text-xs tabular-nums">
+                  <div class="flex items-center justify-between">
+                    <span id="ck-fs-left-title" class="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">ECU Motor en Vivo</span>
+                    <span id="ck-fs-ecu-src" class="text-[10px] font-mono text-[var(--mute)]">OBD2</span>
+                  </div>
+                  <div class="flex flex-col gap-1 py-1 border-b border-[var(--line)]">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[var(--mute)]">Acelerador</span>
+                      <span id="ck-fs-thr-val" class="font-bold text-[var(--accent)]">-- %</span>
                     </div>
-                    <div id="cockpit-health-line" class="text-xs opacity-60 mt-1 tabular-nums">
-                      Sin conexión OBD2 · -- V
+                    <div class="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
+                      <div id="ck-fs-thr-bar" class="h-full bg-[var(--accent)] rounded-full" style="width: 0%; transition: width 120ms linear;"></div>
                     </div>
+                  </div>
+                  <div class="flex flex-col gap-1 py-1 border-b border-[var(--line)]">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[var(--mute)]">Carga Motor</span>
+                      <span id="ck-fs-load-val" class="font-semibold">-- %</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-current/10 overflow-hidden">
+                      <div id="ck-fs-load-bar" class="h-full bg-amber-400 rounded-full" style="width: 0%; transition: width 180ms linear;"></div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span class="text-[var(--mute)]">Motor / Admisión</span>
+                    <span class="font-semibold"><span id="ck-fs-temp">-- °C</span> <span class="text-[var(--mute)]">/</span> <span id="ck-fs-iat">--°</span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span class="text-[var(--mute)]">MAP / Avance</span>
+                    <span class="font-semibold"><span id="ck-fs-map">-- kPa</span> <span class="text-[var(--mute)]">·</span> <span id="ck-fs-timing">--°</span></span>
+                  </div>
+                  <div class="flex items-center justify-between pt-0.5">
+                    <span class="text-[var(--mute)]">Mezcla / Combust.</span>
+                    <span class="font-semibold"><span id="ck-fs-stft">--%</span> <span class="text-[var(--mute)]">·</span> <span id="ck-fs-fuel">--%</span></span>
                   </div>
                 </div>
 
-                <!-- COCKPIT STYLE 3: Giant Sport Chrono Digital -->
-                <div id="ck-gauge-sport" class="hidden relative w-full h-full items-center justify-center">
-                  <svg class="w-full h-full" viewBox="0 0 260 260">
-                    <circle cx="130" cy="130" r="114" fill="none" stroke="var(--arc-track)" stroke-width="10"
-                      stroke-dasharray="3.5 7.5" transform="rotate(150 130 130)" />
-                    <circle cx="130" cy="130" r="98" fill="none" stroke="var(--arc-track)" stroke-width="5"
-                      stroke-dasharray="410 680" stroke-linecap="round" transform="rotate(150 130 130)" />
-                    <circle id="ck-sport-bar" cx="130" cy="130" r="98" fill="none" stroke="var(--accent)"
-                      stroke-width="5" stroke-dasharray="0 680" stroke-linecap="round" transform="rotate(150 130 130)"
-                      style="transition: stroke-dasharray 90ms linear;" />
-                  </svg>
-                  <div class="absolute inset-0 flex flex-col items-center justify-center text-center pt-2">
-                    <span id="ck-sport-gear"
-                      class="px-3 py-0.5 rounded-full bg-[var(--accent)]/20 border border-[var(--accent)]/40 text-[var(--accent)] text-xs font-bold">MARCHA
-                      N</span>
-                    <div id="ck-sport-speed" class="text-7xl speed-hero mt-2">0</div>
-                    <div class="joy-speed-unit text-xs text-[var(--mute)] font-medium mt-1">km/h</div>
-                    <div id="ck-sport-rpm" class="text-xs font-semibold text-[var(--accent)] mt-2 tabular-nums">-- RPM ·
-                      -- V</div>
+                <!-- Center Column: Giant Speedometer + Compact TPMS Strip in Fullscreen -->
+                <div class="flex flex-col items-center justify-center gap-1.5">
+                  <!-- Giant Speedometer Wrapper (Swipe left/right to change speedometer, Tap to toggle Fullscreen!) -->
+                  <div onclick="if(!window._gaugeSwiped) toggleCockpitFullscreen()" id="cockpit-gauge-wrapper"
+                    style="touch-action: pan-y;"
+                    class="relative w-72 h-72 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300">
+
+                    <!-- COCKPIT STYLE 1: Giant Need for Speed Most Wanted Speedometer -->
+                    <svg id="ck-gauge-nfs" class="w-full h-full" viewBox="10 10 180 180">
+                      <circle cx="100" cy="100" r="86" fill="rgba(10,14,23,0.82)" stroke="rgba(255,255,255,0.15)"
+                        stroke-width="2.5" />
+                      <circle cx="100" cy="100" r="76" fill="none" stroke="#c4a262" stroke-width="2" stroke-dasharray="6 3"
+                        opacity="0.82" />
+                      <circle cx="100" cy="100" r="68" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4.5"
+                        stroke-dasharray="290 440" stroke-dashoffset="-45" stroke-linecap="round"
+                        transform="rotate(135 100 100)" />
+                      <circle cx="100" cy="100" r="68" fill="none" stroke="#ef4444" stroke-width="4.5"
+                        stroke-dasharray="62 440" stroke-dashoffset="-232" stroke-linecap="round"
+                        transform="rotate(135 100 100)" />
+                      <g id="ck-nfs-gear-grp">
+                        <rect x="82" y="52" width="36" height="20" rx="4" fill="#cbb68e" />
+                        <text id="ck-nfs-gear" x="100" y="62" fill="#0f172a" font-family="Manrope, sans-serif"
+                          font-weight="600" font-size="12.5" text-anchor="middle" dominant-baseline="central">N</text>
+                      </g>
+                      <text id="ck-nfs-speed" x="100" y="122" fill="#f8fafc" font-family="Sora, sans-serif"
+                        font-weight="200" font-size="36" class="tabular-nums" text-anchor="middle"
+                        dominant-baseline="central">0</text>
+                      <text x="100" y="145" fill="var(--accent)" font-family="Manrope, sans-serif" font-weight="600"
+                        font-size="10.5" class="joy-speed-unit" text-anchor="middle">km/h</text>
+                      <text id="ck-nfs-rpm-sub" x="100" y="162" fill="#94a3b8" font-family="Manrope, sans-serif"
+                        font-weight="500" font-size="8.5" class="tabular-nums" text-anchor="middle">-- rpm · -- °C</text>
+                      <g id="ck-nfs-needle" transform="rotate(-135 100 100)">
+                        <polygon points="98,108 102,108 100.8,30 99.2,30" fill="var(--accent)" />
+                      </g>
+                      <circle cx="100" cy="100" r="6.5" fill="#1e293b" stroke="#c4a262" stroke-width="2" />
+                    </svg>
+
+                    <!-- COCKPIT STYLE 2: Giant Minimalist Speedometer Arc -->
+                    <div id="ck-gauge-arc" class="hidden relative w-full h-full items-center justify-center">
+                      <svg class="w-full h-full" viewBox="0 0 260 260">
+                        <circle cx="130" cy="130" r="108" fill="none" stroke="var(--arc-track)" stroke-width="4.5"
+                          stroke-dasharray="452 680" stroke-linecap="round" transform="rotate(150 130 130)" />
+                        <circle id="cockpit-cyan-arc" cx="130" cy="130" r="108" fill="none" stroke="var(--accent)"
+                          stroke-width="4.5" stroke-dasharray="0 680" stroke-linecap="round" transform="rotate(150 130 130)"
+                          style="transition: stroke-dasharray 90ms linear;" />
+                      </svg>
+                      <div class="absolute inset-0 flex flex-col items-center justify-center text-center pt-3">
+                        <div id="cockpit-big-speed" class="text-8xl speed-hero">0</div>
+                        <div class="joy-speed-unit text-xs opacity-60 font-medium mt-2">km/h</div>
+                        <div id="cockpit-gear-rpm" class="text-sm font-bold text-[var(--accent)] mt-3 tabular-nums">
+                          N · -- rpm
+                        </div>
+                        <div id="cockpit-health-line" class="text-xs opacity-60 mt-1 tabular-nums">
+                          Sin conexión OBD2 · -- V
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- COCKPIT STYLE 3: Giant Sport Chrono Digital -->
+                    <div id="ck-gauge-sport" class="hidden relative w-full h-full items-center justify-center">
+                      <svg class="w-full h-full" viewBox="0 0 260 260">
+                        <circle cx="130" cy="130" r="114" fill="none" stroke="var(--arc-track)" stroke-width="10"
+                          stroke-dasharray="3.5 7.5" transform="rotate(150 130 130)" />
+                        <circle cx="130" cy="130" r="98" fill="none" stroke="var(--arc-track)" stroke-width="5"
+                          stroke-dasharray="410 680" stroke-linecap="round" transform="rotate(150 130 130)" />
+                        <circle id="ck-sport-bar" cx="130" cy="130" r="98" fill="none" stroke="var(--accent)"
+                          stroke-width="5" stroke-dasharray="0 680" stroke-linecap="round" transform="rotate(150 130 130)"
+                          style="transition: stroke-dasharray 90ms linear;" />
+                      </svg>
+                      <div class="absolute inset-0 flex flex-col items-center justify-center text-center pt-2">
+                        <span id="ck-sport-gear"
+                          class="px-3 py-0.5 rounded-full bg-[var(--accent)]/20 border border-[var(--accent)]/40 text-[var(--accent)] text-xs font-bold">MARCHA
+                          N</span>
+                        <div id="ck-sport-speed" class="text-7xl speed-hero mt-2">0</div>
+                        <div class="joy-speed-unit text-xs text-[var(--mute)] font-medium mt-1">km/h</div>
+                        <div id="ck-sport-rpm" class="text-xs font-semibold text-[var(--accent)] mt-2 tabular-nums">-- RPM ·
+                          -- V</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Compact 4-Wheel TPMS Bar visible in Fullscreen Pro Mode -->
+                  <div id="ck-fs-tpms-strip" class="hidden items-center gap-2 text-[11px] tabular-nums px-3 py-1 rounded-full ethereal-card">
+                    <span class="text-[var(--mute)]">TPMS</span>
+                    <span>DI <b id="ck-fs-psi-fl" class="text-[var(--accent)]">--</b></span>
+                    <span>DD <b id="ck-fs-psi-fr">--</b></span>
+                    <span>TI <b id="ck-fs-psi-rl">--</b></span>
+                    <span>TD <b id="ck-fs-psi-rr">--</b></span>
+                  </div>
+                </div>
+
+                <!-- Right Flanking Telemetry Card (Visible only in Fullscreen Speedometer Pro mode!) -->
+                <div id="ck-fs-right-wing"
+                  style="width: 226px;"
+                  class="hidden ethereal-card rounded-2xl p-3.5 flex-col gap-2 text-xs tabular-nums">
+                  <div class="flex items-center justify-between">
+                    <span id="ck-fs-right-title" class="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">Energía y Desempeño</span>
+                    <button type="button" onclick="resetJoyPerfTimer(event)" class="pressable text-[10px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded bg-current/10">Reset</button>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span id="ck-fs-r2-lbl" class="text-[var(--mute)]">Batería</span>
+                    <span class="font-semibold"><span id="ck-fs-batt">-- V</span> <span id="ck-fs-batt-state" class="text-[10px] text-emerald-400"></span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span id="ck-fs-r3-lbl" class="text-[var(--mute)]">Consumo / RPM</span>
+                    <span class="font-semibold"><span id="ck-fs-cons">-- km/L</span> · <span id="ck-fs-rpm" class="text-[var(--accent)]">--</span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span class="text-[var(--mute)]">0–60 / 0–100</span>
+                    <span class="font-semibold"><span id="ck-fs-perf-060">--s</span> / <span id="ck-fs-perf-0100">--s</span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
+                    <span class="text-[var(--mute)]">Máx Vel / RPM</span>
+                    <span id="ck-fs-perf-max" class="font-semibold">0 km/h · 0</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <span id="ck-fs-mil-badge" class="text-[11px] font-semibold text-emerald-400 truncate">ECU OK · 0 fallas</span>
+                    <button type="button" onclick="openObdDtcModal(event)"
+                      class="pressable px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-bold text-[11px] shrink-0">
+                      Check Engine
+                    </button>
                   </div>
                 </div>
 
               </div>
 
-              <!-- Right Flanking Telemetry Card (Visible only in Fullscreen Speedometer mode!) -->
-              <div id="ck-fs-right-wing"
-                class="hidden ethereal-card rounded-2xl p-4 w-48 flex-col gap-2 text-xs tabular-nums">
-                <span id="ck-fs-right-title" class="text-[var(--mute)] font-medium">Telemetría Motor</span>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span id="ck-fs-r1-lbl">Temperatura</span><span id="ck-fs-temp" class="font-semibold">-- °C</span>
-                </div>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span id="ck-fs-r2-lbl">Batería</span><span id="ck-fs-batt" class="font-semibold">-- V</span>
-                </div>
-                <div class="flex items-center justify-between py-1 border-b border-[var(--line)]">
-                  <span id="ck-fs-r3-lbl">Consumo</span><span id="ck-fs-cons" class="font-semibold">-- km/L</span>
-                </div>
-                <div class="flex items-center justify-between pt-1">
-                  <span id="ck-fs-r4-lbl">Tacómetro</span><span id="ck-fs-rpm"
-                    class="font-semibold text-[var(--accent)]">-- rpm</span>
-                </div>
+              <!-- Normal Cockpit ECU Live Strip (visible when not fullscreen, gives instant ECU access!) -->
+              <div id="ck-normal-ecu-strip" class="flex items-center justify-center gap-2 text-[11px] tabular-nums flex-wrap">
+                <span class="ethereal-pill rounded-full px-3 py-1 flex items-center gap-1.5">
+                  <span class="text-[var(--mute)]">Acel.</span>
+                  <b id="ck-mini-thr" class="text-[var(--accent)]">--%</b>
+                </span>
+                <span class="ethereal-pill rounded-full px-3 py-1 flex items-center gap-1.5">
+                  <span class="text-[var(--mute)]">Carga</span>
+                  <b id="ck-mini-load">--%</b>
+                </span>
+                <span class="ethereal-pill rounded-full px-3 py-1 flex items-center gap-1.5">
+                  <span class="text-[var(--mute)]">Batería</span>
+                  <b id="ck-mini-batt">-- V</b>
+                </span>
+                <button type="button" onclick="openObdDtcModal(event)" id="ck-mini-dtc-btn"
+                  class="pressable ethereal-pill rounded-full px-3 py-1 font-semibold text-[var(--accent)]">
+                  Escáner Check Engine
+                </button>
               </div>
 
             </div>
@@ -8995,12 +9065,12 @@
               class="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-slate-950/30 z-[1] rounded-3xl">
             </div>
 
-            <!-- Top Row: Apple-Style Blurred Glass Turn-by-Turn Instruction Card + Controls -->
+            <!-- Top Row: Google Maps-Style Active Maneuver Card + Controls -->
             <div id="map-left-top-bar" class="relative z-10 flex items-start justify-between gap-2 min-w-0">
               <div id="map-turn-pill" onclick="openMapDestPicker(event)"
                 class="pressable ethereal-pill glass-blur rounded-2xl px-3.5 py-2.5 flex items-center gap-3 shadow-xl min-w-0 flex-1 max-w-xs cursor-pointer"
                 title="Toca para buscar o cambiar destino">
-                <div
+                <div id="map-turn-icon-box"
                   class="w-9 h-9 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)] shrink-0">
                   <svg id="map-turn-icon-svg" class="ic" viewBox="0 0 24 24">
                     <circle cx="11" cy="11" r="7" />
@@ -9009,7 +9079,7 @@
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-baseline gap-1.5 min-w-0">
-                    <span id="map-turn-dist" class="font-sora text-base font-medium tabular-nums shrink-0">--</span>
+                    <span id="map-turn-dist" class="font-sora text-base font-bold tabular-nums shrink-0">--</span>
                     <span id="map-dest-tag" class="text-xs text-[var(--accent)] font-semibold truncate">Fijar
                       destino</span>
                     <span id="map-eta-badge"
@@ -9017,9 +9087,10 @@
                   </div>
                   <div id="map-turn-street" class="text-xs text-[var(--mute)] truncate mt-0.5">Toca aquí o mantén
                     pulsado en el mapa</div>
+                  <div id="map-next-turn-preview" class="hidden text-[10px] opacity-85 truncate mt-0.5 font-medium"></div>
                 </div>
                 <button id="map-clear-dest-btn" onclick="clearJoyDestination(event)"
-                  style="background: rgba(244,63,94,0.18); color: #fb7185;"
+                  style="background: rgba(244,63,94,0.22); color: #ffe4e6;"
                   class="hidden pressable w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                   title="Cancelar ruta activa">✕</button>
               </div>
@@ -9116,13 +9187,27 @@
               <div id="map-dest-results-list" class="map-dest-results"></div>
             </div>
 
-            <!-- Bottom Row on Map: Live Speed Pill + Floating Apple-Blurred Mini Music Bar (When Fullscreen!) + GPS Signal Pill -->
+            <!-- Bottom Row on Map: Live Speed Pill + Google Maps Active ETA Bar + Floating Mini Music + GPS Pill -->
             <div class="relative z-10 flex items-center justify-between gap-2 min-w-0">
               <!-- Speed Badge on Map -->
               <div
                 class="ethereal-pill glass-blur rounded-2xl px-4 py-2 flex items-baseline gap-1.5 shadow-xl shrink-0">
                 <span id="map-speed-val" class="font-sora text-2xl font-light tabular-nums">0</span>
                 <span class="joy-speed-unit text-xs text-[var(--mute)] font-medium">km/h</span>
+              </div>
+
+              <!-- Google Maps-Style Active Navigation ETA + Exit Bar (Visible while routing!) -->
+              <div id="map-nav-eta-bar" onclick="event.stopPropagation()"
+                class="hidden ethereal-pill glass-blur rounded-2xl px-3.5 py-2 items-center gap-3 shadow-xl min-w-0">
+                <div class="min-w-0">
+                  <div id="map-gnav-eta" class="font-sora text-sm font-bold text-emerald-400 tabular-nums leading-tight">-- min</div>
+                  <div id="map-gnav-sub" class="text-[11px] text-[var(--mute)] tabular-nums truncate">-- km · --:--</div>
+                </div>
+                <button type="button" onclick="clearJoyDestination(event)"
+                  style="background: rgba(244,63,94,0.88); color: #ffffff;"
+                  class="pressable px-3 py-1.5 rounded-xl text-xs font-bold shadow shrink-0">
+                  Salir
+                </button>
               </div>
 
               <!-- Floating Apple-Style Blurred Mini Music Pill (Visible only when Map is Fullscreen!) -->
@@ -11094,7 +11179,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.8';
+    const JOYOS_VERSION = '1.1.9';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -11487,10 +11572,36 @@
     ];
 
     let profiles = safeGetStorage('joyos_v8_profiles_min') || JSON.parse(JSON.stringify(defaultProfiles));
-    profiles.forEach(p => {
+    profiles.forEach((p, idx) => {
+      if (p && !p.id) p.id = 'prof_' + idx;
       if (p && typeof p.btDeviceAddress !== 'string') p.btDeviceAddress = '';
       if (p && typeof p.btDeviceName !== 'string') p.btDeviceName = '';
     });
+    function hydrateProfileBluetoothFromNative() {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getProfileBluetoothMap !== 'function') return;
+      try {
+        const nativeMap = JSON.parse(window.AndroidBridge.getProfileBluetoothMap() || '{}');
+        if (!nativeMap || typeof nativeMap !== 'object') return;
+        let changed = false;
+        profiles.forEach((p, idx) => {
+          if (!p) return;
+          const key = p.id || ('prof_' + idx);
+          const entry = nativeMap[key] || nativeMap['idx_' + idx] || (p.name ? nativeMap[p.name] : null);
+          if (entry && entry.address) {
+            const cleanAddr = String(entry.address).trim().toUpperCase();
+            if (cleanAddr && (!p.btDeviceAddress || p.btDeviceAddress.toUpperCase() !== cleanAddr)) {
+              p.btDeviceAddress = cleanAddr;
+              p.btDeviceName = entry.name || p.btDeviceName || cleanAddr;
+              changed = true;
+            }
+          } else if (p.btDeviceAddress && typeof window.AndroidBridge.saveProfileBluetooth === 'function') {
+            window.AndroidBridge.saveProfileBluetooth(key, p.btDeviceAddress, p.btDeviceName || '');
+          }
+        });
+        if (changed) safeSetStorage('joyos_v8_profiles_min', profiles);
+      } catch (e) { }
+    }
+    hydrateProfileBluetoothFromNative();
 
     // Trusted Clock (prevents cold-boot RTC reset to 2024-03-11 from corrupting SOAT/RTM days or Pico y Placa)
     const MIN_VALID_CLOCK_MS = Date.UTC(2025, 0, 1);
@@ -11724,6 +11835,23 @@
       phoneConnected: false,
       obdConnected: false,
       obdLastError: '',
+      obdThrottle: null,
+      obdMapKpa: null,
+      obdIntakeTemp: null,
+      obdTimingDeg: null,
+      obdStftPct: null,
+      obdFuelLevel: null,
+      obdMilOn: false,
+      obdDtcCount: 0,
+      obdFreshSpeedAt: 0,
+      perfMaxSpeed: 0,
+      perfMaxRpm: 0,
+      perf060Sec: null,
+      perf0100Sec: null,
+      perfLaunchStartMs: 0,
+      perfArmed: true,
+      _gearPending: 'N',
+      _gearPendingCount: 0,
       btScanning: false,
       btScanBleSupported: true,
       btScanLocationEnabled: true,
@@ -12321,7 +12449,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.8',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.9',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -13014,15 +13142,24 @@
       }
     }
 
+    window.onProfileBtSwitchResult = function (res) {
+      if (!res) return;
+      if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { return; } }
+      if (res.restricted) {
+        showJoyToast('Bluetooth por perfil', 'Esta ROM bloquea el cambio automático · Toca "App BT ↗" en Ajustes → Bluetooth', 'warn');
+      }
+      setTimeout(() => updateHardwareStatus(true), 600);
+    };
+
     function switchProfilePreferredBluetooth(profile) {
       if (!profile || !profile.btDeviceAddress) return;
-      const targetAddr = String(profile.btDeviceAddress).trim();
+      const targetAddr = String(profile.btDeviceAddress).trim().toUpperCase();
       const targetName = profile.btDeviceName || targetAddr;
       if (!targetAddr) return;
 
       ensureNativeBtBondedLoaded();
       const idx = btDevices.findIndex(d => d && !d.isTelemetry && d.type !== 'obd' &&
-        (d.address === targetAddr || (!d.address && d.name === targetAddr)));
+        ((d.address && d.address.toUpperCase() === targetAddr) || (!d.address && d.name === targetAddr)));
       if (idx >= 0) state.btDeviceIdx = idx;
 
       if (window.AndroidBridge && typeof window.AndroidBridge.switchProfileBluetooth === 'function') {
@@ -13330,6 +13467,16 @@
       }
 
       safeSetStorage('joyos_v8_profiles_min', profiles);
+      const savedP = profiles[state.activeProfileIdx];
+      if (savedP && window.AndroidBridge && typeof window.AndroidBridge.saveProfileBluetooth === 'function') {
+        try {
+          window.AndroidBridge.saveProfileBluetooth(
+            savedP.id || ('prof_' + state.activeProfileIdx),
+            savedP.btDeviceAddress || '',
+            savedP.btDeviceName || ''
+          );
+        } catch (e) { }
+      }
       if (state.themeMode !== 'auto' && profiles[state.activeProfileIdx] && profiles[state.activeProfileIdx].theme) {
         state.themeMode = profiles[state.activeProfileIdx].theme;
       }
@@ -15151,10 +15298,13 @@
       if (ev && ev.stopPropagation) ev.stopPropagation();
       const dev = btDevices[idx];
       if (!dev || dev.isTelemetry || dev.type === 'obd') return;
-      const p = profiles[state.activeProfileIdx] || profiles[0];
+      const pIdx = state.activeProfileIdx || 0;
+      const p = profiles[pIdx] || profiles[0];
       if (!p) return;
-      const devKey = dev.address || dev.name;
-      const isAlready = p.btDeviceAddress && (p.btDeviceAddress === dev.address || p.btDeviceAddress === dev.name);
+      if (!p.id) p.id = 'prof_' + pIdx;
+      const devKey = (dev.address ? String(dev.address).trim().toUpperCase() : '') || dev.name;
+      const curPref = p.btDeviceAddress ? String(p.btDeviceAddress).trim().toUpperCase() : '';
+      const isAlready = !!(curPref && ((dev.address && dev.address.toUpperCase() === curPref) || (dev.name && dev.name.toUpperCase() === curPref)));
       if (isAlready) {
         p.btDeviceAddress = '';
         p.btDeviceName = '';
@@ -15165,6 +15315,16 @@
         showJoyToast('Perfil · ' + p.name, dev.name + ' fijado como teléfono base', 'ok');
       }
       safeSetStorage('joyos_v8_profiles_min', profiles);
+      const savedP = profiles[state.activeProfileIdx];
+      if (savedP && window.AndroidBridge && typeof window.AndroidBridge.saveProfileBluetooth === 'function') {
+        try {
+          window.AndroidBridge.saveProfileBluetooth(
+            savedP.id || ('prof_' + state.activeProfileIdx),
+            savedP.btDeviceAddress || '',
+            savedP.btDeviceName || ''
+          );
+        } catch (e) { }
+      }
       renderBluetoothDevicesList();
     }
 
@@ -15215,7 +15375,8 @@
           `;
         }
         const isActive = state.btEnabled && (!!dev.connected || (state.phoneConnected && state.btDeviceIdx === idx));
-        const isProfDefault = !!(prefAddr && ((dev.address && dev.address === prefAddr) || dev.name === prefAddr));
+        const prefUpper = prefAddr ? String(prefAddr).trim().toUpperCase() : '';
+        const isProfDefault = !!(prefUpper && ((dev.address && dev.address.toUpperCase() === prefUpper) || (dev.name && dev.name.toUpperCase() === prefUpper)));
         const profileTags = [];
         if (dev.a2dpConnected) profileTags.push('A2DP');
         if (dev.hfpConnected) profileTags.push('HFP');
@@ -16062,7 +16223,7 @@
       }
     }
 
-    function updateMoreSystemReadouts() {
+    function updateMoreSystemReadouts(forceHeavy) {
       const uaMatch = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.match(/Chrome\/([\d.]+)/) : null;
       const chromeVer = uaMatch ? uaMatch[1] : 'N/A';
       const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
@@ -16104,15 +16265,20 @@
             : (state.fanContinuous ? `Flujo base + Auto >${formatTemp(thresholdC)}` : `En espera térmica (<${formatTemp(thresholdC)})`)));
       setAjCatInfo('fan', 'Velocidad del disipador', fanLabel);
 
-      // Native hardware / Z-Link / Permissions / RAM / Storage if AndroidBridge exists
+      // Native hardware / Z-Link / Permissions / RAM / Storage (throttled so Settings stays 60fps & never drops taps!)
       if (window.AndroidBridge) {
         try {
-          if (typeof window.AndroidBridge.isZlinkInstalled === 'function') {
+          if (!window._zlinkCheckedOnce && typeof window.AndroidBridge.isZlinkInstalled === 'function') {
+            window._zlinkCheckedOnce = true;
             const zl = !!window.AndroidBridge.isZlinkInstalled();
             state.zlinkInstalled = zl;
             setAjCatInfo('con', 'Z-Link / CarPlay / Android Auto', zl ? 'Instalado y listo' : 'No detectado en la tablet');
           }
-          if (typeof window.AndroidBridge.inspectOemHardware === 'function') {
+          const nowHwMs = Date.now();
+          const wantHeavyInspect = (forceHeavy === true) ||
+            (ajCur === 'info_hw' && (nowHwMs - (window._lastOemInspectMs || 0) > 60000));
+          if (wantHeavyInspect && typeof window.AndroidBridge.inspectOemHardware === 'function') {
+            window._lastOemInspectMs = nowHwMs;
             const rawHw = window.AndroidBridge.inspectOemHardware();
             if (rawHw) applyNativeHardwareJsonToInfo(JSON.parse(rawHw));
           }
@@ -16292,6 +16458,25 @@
       return `<div class="aj-row" data-k="${ajFlat.indexOf(x)}"><div class="aj-lb"><b>${x.l}${tag ? `<span class="aj-tag">${tag}</span>` : ''}</b>${x.d ? `<small>${x.d}</small>` : ''}</div>${ajCtl(x)}</div>`;
     }
 
+    function patchMoreSettingsValuesInPlace() {
+      const L = document.getElementById('aj-list');
+      if (!L) return;
+      const rows = L.querySelectorAll('.aj-row[data-k]');
+      if (!rows || rows.length === 0) return;
+      rows.forEach(row => {
+        const x = ajFlat[row.dataset.k];
+        if (!x || x.t !== 'info') return;
+        const txt = String(x.v || '');
+        const valEl = row.querySelector('.aj-v, .aj-badge');
+        if (valEl && valEl.textContent !== txt) {
+          valEl.textContent = txt;
+          if (valEl.classList.contains('aj-badge')) {
+            valEl.className = (txt === 'Pendiente' || txt === 'Requiere activar') ? 'aj-badge warn' : 'aj-badge';
+          }
+        }
+      });
+    }
+
     function renderMoreSettings() {
       const L = document.getElementById('aj-list');
       const ttl = document.getElementById('aj-ttl');
@@ -16373,6 +16558,16 @@
             if (profiles[state.activeProfileIdx] && state.themeMode !== 'auto') {
               profiles[state.activeProfileIdx].theme = state.theme;
               safeSetStorage('joyos_v8_profiles_min', profiles);
+      const savedP = profiles[state.activeProfileIdx];
+      if (savedP && window.AndroidBridge && typeof window.AndroidBridge.saveProfileBluetooth === 'function') {
+        try {
+          window.AndroidBridge.saveProfileBluetooth(
+            savedP.id || ('prof_' + state.activeProfileIdx),
+            savedP.btDeviceAddress || '',
+            savedP.btDeviceName || ''
+          );
+        } catch (e) { }
+      }
             }
           } else if (x.l === 'Tamaño de texto') {
             state.largeText = x.v === 1;
@@ -16399,6 +16594,9 @@
             state.pressureUnit = x.v === 1 ? 'bar' : 'psi';
           } else if (x.l === 'Perfil activo') {
             if (typeof applyProfile === 'function') applyProfile(x.v);
+            if (typeof switchProfilePreferredBluetooth === 'function' && profiles[x.v]) {
+              switchProfilePreferredBluetooth(profiles[x.v]);
+            }
           } else if (x.l === 'Apagar al quitar el contacto') {
             const ignModes = ['1m', '5m', 'never'];
             state.ignitionOffDelay = ignModes[x.v] || '1m';
@@ -17169,6 +17367,16 @@
       if (profiles[state.activeProfileIdx]) {
         profiles[state.activeProfileIdx].theme = state.theme;
         safeSetStorage('joyos_v8_profiles_min', profiles);
+      const savedP = profiles[state.activeProfileIdx];
+      if (savedP && window.AndroidBridge && typeof window.AndroidBridge.saveProfileBluetooth === 'function') {
+        try {
+          window.AndroidBridge.saveProfileBluetooth(
+            savedP.id || ('prof_' + state.activeProfileIdx),
+            savedP.btDeviceAddress || '',
+            savedP.btDeviceName || ''
+          );
+        } catch (e) { }
+      }
       }
       syncThemeToMoreSettings(state.themeMode);
       applySystemPreferences();
@@ -18870,11 +19078,30 @@
       return { nearestIdx: nearestIdx, offRouteM: minDistM, remainingM: remM };
     }
 
+    let navArrivalAutoClearTimer = null;
+
+    function formatArrivalClockTime(etaSec) {
+      const baseMs = (typeof getTrustedNow === 'function') ? getTrustedNow().getTime() : Date.now();
+      const arr = new Date(baseMs + Math.max(60, Number(etaSec) || 60) * 1000);
+      let hh = arr.getHours();
+      const mm = String(arr.getMinutes()).padStart(2, '0');
+      const ampm = hh >= 12 ? 'p. m.' : 'a. m.';
+      hh = hh % 12;
+      if (hh === 0) hh = 12;
+      return `${hh}:${mm} ${ampm}`;
+    }
+
     function syncNavTelemetryToHUD(lat, lon) {
+      const mapTurnPill = document.getElementById('map-turn-pill');
+      const mapTurnIconBox = document.getElementById('map-turn-icon-box');
       const mapTurnDist = document.getElementById('map-turn-dist');
       const mapDestTag = document.getElementById('map-dest-tag');
       const mapTurnStreet = document.getElementById('map-turn-street');
+      const mapNextPreview = document.getElementById('map-next-turn-preview');
       const mapEtaBadge = document.getElementById('map-eta-badge');
+      const mapNavEtaBar = document.getElementById('map-nav-eta-bar');
+      const mapGnavEta = document.getElementById('map-gnav-eta');
+      const mapGnavSub = document.getElementById('map-gnav-sub');
       const clearBtn = document.getElementById('map-clear-dest-btn');
       const wazeSub = document.getElementById('map-chip-waze-sub');
       const mapsSub = document.getElementById('map-chip-maps-sub');
@@ -18888,10 +19115,22 @@
 
       const dest = navState.activeDest;
       if (!dest) {
+        if (mapTurnPill) {
+          mapTurnPill.style.background = '';
+          mapTurnPill.style.borderColor = '';
+          mapTurnPill.style.color = '';
+        }
+        if (mapTurnIconBox) {
+          mapTurnIconBox.style.background = '';
+          mapTurnIconBox.style.borderColor = '';
+          mapTurnIconBox.style.color = '';
+        }
         if (mapTurnDist) mapTurnDist.textContent = '--';
-        if (mapDestTag) mapDestTag.textContent = 'Fijar destino';
-        if (mapEtaBadge) mapEtaBadge.textContent = 'Buscar';
-        if (mapTurnStreet) mapTurnStreet.textContent = 'Toca aquí o mantén pulsado en el mapa';
+        if (mapDestTag) { mapDestTag.textContent = 'Fijar destino'; mapDestTag.style.color = ''; }
+        if (mapEtaBadge) { mapEtaBadge.textContent = 'Buscar'; mapEtaBadge.style.color = ''; }
+        if (mapTurnStreet) { mapTurnStreet.textContent = 'Toca aquí o mantén pulsado en el mapa'; mapTurnStreet.style.color = ''; }
+        if (mapNextPreview) { mapNextPreview.classList.add('hidden'); mapNextPreview.textContent = ''; }
+        if (mapNavEtaBar) { mapNavEtaBar.classList.add('hidden'); mapNavEtaBar.classList.remove('flex'); }
         if (clearBtn) clearBtn.classList.add('hidden');
         if (wazeSub) wazeSub.textContent = 'En vivo';
         if (mapsSub) mapsSub.textContent = 'Rutas';
@@ -18901,6 +19140,20 @@
         return;
       }
 
+      // Google Maps-style high-contrast emerald active navigation header & bottom ETA bar
+      if (mapTurnPill) {
+        mapTurnPill.style.background = 'linear-gradient(135deg, #047857 0%, #065f46 100%)';
+        mapTurnPill.style.borderColor = 'rgba(52, 211, 153, 0.55)';
+        mapTurnPill.style.color = '#ffffff';
+      }
+      if (mapTurnIconBox) {
+        mapTurnIconBox.style.background = 'rgba(255, 255, 255, 0.16)';
+        mapTurnIconBox.style.borderColor = 'rgba(255, 255, 255, 0.28)';
+        mapTurnIconBox.style.color = '#ffffff';
+      }
+      if (mapDestTag) mapDestTag.style.color = '#a7f3d0';
+      if (mapEtaBadge) mapEtaBadge.style.color = '#ecfdf5';
+      if (mapTurnStreet) mapTurnStreet.style.color = '#ffffff';
       if (clearBtn) clearBtn.classList.remove('hidden');
       if (wazeSub) wazeSub.textContent = 'Ir al destino';
       if (mapsSub) mapsSub.textContent = 'Ir al destino';
@@ -18915,17 +19168,44 @@
         if (mapTurnDist) mapTurnDist.textContent = '0 m';
         if (mapDestTag) mapDestTag.textContent = dest.name;
         if (mapEtaBadge) mapEtaBadge.textContent = 'Llegaste';
-        if (mapTurnStreet) mapTurnStreet.textContent = 'Has llegado a tu destino';
+        if (mapTurnStreet) mapTurnStreet.textContent = '¡Has llegado! Limpiando ruta en unos segundos...';
+        if (mapNextPreview) { mapNextPreview.classList.add('hidden'); mapNextPreview.textContent = ''; }
+        if (mapNavEtaBar) { mapNavEtaBar.classList.remove('hidden'); mapNavEtaBar.classList.add('flex'); }
+        if (mapGnavEta) mapGnavEta.textContent = 'Llegaste ✓';
+        if (mapGnavSub) mapGnavSub.textContent = dest.name;
         setTurnSvgDirection('arrive');
         if (!navState.arrivedNotified) {
           navState.arrivedNotified = true;
-          showJoyToast('Destino alcanzado', dest.name, 'info');
+          if (typeof playAlertChime === 'function') playAlertChime('info');
+          showJoyToast('Destino alcanzado', dest.name + ' · Ruta finalizará automáticamente', 'ok');
+          if (navArrivalAutoClearTimer) clearTimeout(navArrivalAutoClearTimer);
+          navArrivalAutoClearTimer = setTimeout(() => {
+            navArrivalAutoClearTimer = null;
+            if (navState.activeDest) {
+              clearJoyDestination(null, { silent: true });
+            }
+          }, 8000);
         }
         return;
       }
 
       const hasRoadGeom = !navState.usingOfflineFallback && Array.isArray(navState.routeCoords) && navState.routeCoords.length > 2;
       const routeMetrics = hasRoadGeom ? computeRouteProgressMetrics(curLat, curLon, navState.routeCoords) : null;
+
+      // Live Google Maps route trimming: consume completed road behind the car
+      if (routeMetrics && routeMetrics.nearestIdx > 0 && routeMetrics.nearestIdx !== navState._lastTrimmedIdx &&
+        routeMetrics.offRouteM < 85 && joyMap && joyRouteLine && typeof joyRouteLine.setLatLngs === 'function') {
+        const remSlice = [[curLat, curLon]].concat(navState.routeCoords.slice(routeMetrics.nearestIdx + 1));
+        if (remSlice.length >= 2) {
+          navState._lastTrimmedIdx = routeMetrics.nearestIdx;
+          try {
+            joyRouteLine.setLatLngs(remSlice);
+            if (joyRouteCasingLine && typeof joyRouteCasingLine.setLatLngs === 'function') {
+              joyRouteCasingLine.setLatLngs(remSlice);
+            }
+          } catch (e) { }
+        }
+      }
 
       // Auto-recalcular si el vehículo se desvía más de 95 m de la ruta trazada por carretera
       if (routeMetrics && routeMetrics.offRouteM > 95 && state.gpsSpeed >= 10 &&
@@ -18941,12 +19221,14 @@
       let etaSec = navState.totalDurS > 0
         ? (navState.totalDistM > 0 ? Math.round(navState.totalDurS * Math.min(1, displayDistM / navState.totalDistM)) : navState.totalDurS)
         : Math.round(displayDistM / 8.8);
-      if (state.gpsSpeed > 18 && displayDistM > 150) {
-        const mps = (state.gpsSpeed * 1000) / 3600;
+      const effNavSpeed = (state.obdConnected && state.speed > 18) ? state.speed : state.gpsSpeed;
+      if (effNavSpeed > 18 && displayDistM > 150) {
+        const mps = (effNavSpeed * 1000) / 3600;
         etaSec = Math.round(displayDistM / Math.max(mps, 4));
       }
 
       let nextStep = null;
+      let followingStep = null;
       let nextStepDist = displayDistM;
       const steps = navState.routeSteps || [];
       if (steps.length > 0) {
@@ -18974,31 +19256,48 @@
           navState._passedStepIdx = candidateIdx;
         }
         nextStep = steps[candidateIdx];
+        if (candidateIdx + 1 < steps.length) {
+          followingStep = steps[candidateIdx + 1];
+        }
         if (nextStep && typeof nextStep.lat === 'number') {
           nextStepDist = haversineMeters(curLat, curLon, nextStep.lat, nextStep.lon);
           if (nextStepDist < 15 && nextStep.distM) nextStepDist = nextStep.distM;
         }
       }
 
+      const etaStr = formatNavDuration(etaSec) || '1 min';
+      const totalStr = formatNavDistance(displayDistM);
+      const arrClock = formatArrivalClockTime(etaSec);
+
       if (mapDestTag) mapDestTag.textContent = dest.name;
-      if (mapEtaBadge) {
-        const etaStr = formatNavDuration(etaSec);
-        const totalStr = formatNavDistance(displayDistM);
-        mapEtaBadge.textContent = etaStr ? (etaStr + ' · ' + totalStr) : totalStr;
-      }
+      if (mapEtaBadge) mapEtaBadge.textContent = etaStr ? (etaStr + ' · ' + totalStr) : totalStr;
+      if (mapNavEtaBar) { mapNavEtaBar.classList.remove('hidden'); mapNavEtaBar.classList.add('flex'); }
+      if (mapGnavEta) mapGnavEta.textContent = etaStr;
+      if (mapGnavSub) mapGnavSub.textContent = `${totalStr} · Llegada ${arrClock}`;
 
       if (navState._isCalculatingRoute && !hasRoadGeom) {
         if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(straightRemM);
         if (mapTurnStreet) mapTurnStreet.textContent = 'Calculando ruta por calles hacia ' + dest.name + '...';
+        if (mapNextPreview) { mapNextPreview.classList.add('hidden'); mapNextPreview.textContent = ''; }
         setTurnSvgDirection('straight');
       } else if (nextStep) {
         const distToShow = bestValidDist(nextStepDist) ? nextStepDist : (nextStep.distM || displayDistM);
         if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(distToShow);
         if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Sin red · ' : '') + nextStep.text;
+        if (mapNextPreview) {
+          if (followingStep && followingStep.text && !navState.usingOfflineFallback) {
+            mapNextPreview.textContent = 'Luego: ' + followingStep.text;
+            mapNextPreview.classList.remove('hidden');
+          } else {
+            mapNextPreview.classList.add('hidden');
+            mapNextPreview.textContent = '';
+          }
+        }
         setTurnSvgDirection(nextStep.dir || 'straight');
       } else {
         if (mapTurnDist) mapTurnDist.textContent = formatNavDistance(displayDistM);
         if (mapTurnStreet) mapTurnStreet.textContent = (navState.usingOfflineFallback ? 'Sin conexión · Línea directa hacia ' : 'Hacia ') + dest.name;
+        if (mapNextPreview) { mapNextPreview.classList.add('hidden'); mapNextPreview.textContent = ''; }
         setTurnSvgDirection('straight');
       }
     }
@@ -19232,7 +19531,9 @@
       navState.activeDest = cleanDest;
       navState.arrivedNotified = false;
       navState._passedStepIdx = 0;
+      navState._lastTrimmedIdx = -1;
       navState._lastRerouteAt = 0;
+      if (navArrivalAutoClearTimer) { clearTimeout(navArrivalAutoClearTimer); navArrivalAutoClearTimer = null; }
       pushNavRecent(cleanDest);
       saveNavState();
 
@@ -19256,8 +19557,9 @@
       }
     }
 
-    function clearJoyDestination(e) {
-      if (e) e.stopPropagation();
+    function clearJoyDestination(e, opts) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (navArrivalAutoClearTimer) { clearTimeout(navArrivalAutoClearTimer); navArrivalAutoClearTimer = null; }
       mapRouteNonce++;
       navState.activeDest = null;
       navState.routeCoords = [];
@@ -19268,6 +19570,7 @@
       navState.arrivedNotified = false;
       navState._isCalculatingRoute = false;
       navState._passedStepIdx = 0;
+      navState._lastTrimmedIdx = -1;
       pendingNativeRouteCtx = null;
       if (pendingNativeRouteWatchdog) { clearTimeout(pendingNativeRouteWatchdog); pendingNativeRouteWatchdog = null; }
       clearJoyMapRouteVisuals();
@@ -19278,7 +19581,9 @@
       saveNavState();
       syncNavTelemetryToHUD(lastGpsCoords[0], lastGpsCoords[1]);
       if (!isDestPickerHidden()) renderPickerDefaultView();
-      showJoyToast('Ruta cancelada', 'Sin destino activo en el mapa', 'info');
+      if (!opts || !opts.silent) {
+        showJoyToast('Ruta finalizada', 'Sin destino activo en el mapa', 'info');
+      }
     }
 
     async function reverseGeocodePoint(lat, lon) {
@@ -19992,8 +20297,9 @@
         handleClockOrDateSync(data.gpsTimeMs);
       }
       state.gpsSpeed = data.speed || 0;
+      const obdSpeedLive = state.obdConnected && state.obdFreshSpeedAt > 0 && (Date.now() - state.obdFreshSpeedAt < 4500);
       const speedEl = document.getElementById('map-speed-val');
-      if (speedEl) speedEl.textContent = String(formatSpeedVal(state.gpsSpeed));
+      if (speedEl) speedEl.textContent = String(formatSpeedVal(obdSpeedLive ? state.speed : state.gpsSpeed));
 
       const lat = typeof data.lat === 'number' ? data.lat : data.latitude;
       const lon = typeof data.lon === 'number' ? data.lon : data.longitude;
@@ -20400,13 +20706,291 @@
       }, 55);
     }
 
+    // --- REAL CHEVROLET JOY 1.4L 5-SPEED MANUAL GEAR ESTIMATOR & PERFORMANCE TIMER ---
+    function computeJoyManualGear(rpm, speedKmh) {
+      const sp = Number(speedKmh) || 0;
+      const rp = Number(rpm) || 0;
+      let candidate = 'N';
+      if (sp > 2 && rp >= 1050) {
+        const ratio = rp / sp;
+        if (ratio >= 102) candidate = 1;
+        else if (ratio >= 63) candidate = 2;
+        else if (ratio >= 45) candidate = 3;
+        else if (ratio >= 35) candidate = 4;
+        else candidate = 5;
+      } else if (sp > 2 && rp >= 550 && sp < 14) {
+        candidate = 1;
+      }
+      if (candidate === state.gear) {
+        state._gearPending = candidate;
+        state._gearPendingCount = 0;
+        return state.gear;
+      }
+      if (candidate === 'N' && sp <= 2) {
+        state._gearPending = 'N';
+        state._gearPendingCount = 0;
+        state.gear = 'N';
+        return 'N';
+      }
+      if (state._gearPending === candidate) {
+        state._gearPendingCount = (state._gearPendingCount || 0) + 1;
+        if (state._gearPendingCount >= 2) {
+          state.gear = candidate;
+          state._gearPendingCount = 0;
+        }
+      } else {
+        state._gearPending = candidate;
+        state._gearPendingCount = 1;
+      }
+      return state.gear;
+    }
+
+    function formatGearDisplay(gear, rpm, style) {
+      if (gear === 'N' || !gear) return style === 'sport' ? 'NEUTRO · N' : 'N';
+      const shiftUp = typeof gear === 'number' && gear < 5 && (Number(rpm) || 0) >= 2900;
+      if (style === 'sport') return shiftUp ? (`MARCHA ${gear} ▲`) : (`MARCHA ${gear}`);
+      if (style === 'nfs') return shiftUp ? (`${gear}▲`) : String(gear);
+      return shiftUp ? (`M${gear} ▲`) : (`M${gear}`);
+    }
+
+    function updateJoyPerfTracker(speedKmh, rpm) {
+      const sp = Number(speedKmh) || 0;
+      const rp = Number(rpm) || 0;
+      if (sp > (state.perfMaxSpeed || 0)) state.perfMaxSpeed = sp;
+      if (rp > (state.perfMaxRpm || 0)) state.perfMaxRpm = rp;
+      const nowMs = Date.now();
+      if (sp <= 1) {
+        state.perfArmed = true;
+        state.perfLaunchStartMs = 0;
+      } else if (state.perfArmed && sp >= 4 && !state.perfLaunchStartMs) {
+        state.perfLaunchStartMs = nowMs;
+        state.perf060Sec = null;
+        state.perf0100Sec = null;
+      } else if (state.perfLaunchStartMs > 0) {
+        const dt = (nowMs - state.perfLaunchStartMs) / 1000;
+        if (dt > 35) {
+          state.perfArmed = false;
+          state.perfLaunchStartMs = 0;
+        } else {
+          if (state.perf060Sec === null && sp >= 60) state.perf060Sec = dt;
+          if (state.perf0100Sec === null && sp >= 100) {
+            state.perf0100Sec = dt;
+            state.perfArmed = false;
+            state.perfLaunchStartMs = 0;
+          }
+        }
+      }
+    }
+
+    function resetJoyPerfTimer(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      state.perfMaxSpeed = 0;
+      state.perfMaxRpm = 0;
+      state.perf060Sec = null;
+      state.perf0100Sec = null;
+      state.perfLaunchStartMs = 0;
+      state.perfArmed = true;
+      updateCockpitProTelemetryUI();
+      showJoyToast('Cronómetro', 'Contadores 0–60 / 0–100 y máximos reiniciados', 'info');
+    }
+
+    function updateCockpitProTelemetryUI() {
+      const hasObd = !!state.obdConnected;
+      const thrVal = (hasObd && typeof state.obdThrottle === 'number') ? state.obdThrottle : null;
+      const loadVal = (hasObd && typeof state.obdLoad === 'number') ? state.obdLoad : null;
+      const iatVal = (hasObd && typeof state.obdIntakeTemp === 'number') ? state.obdIntakeTemp : null;
+      const mapVal = (hasObd && typeof state.obdMapKpa === 'number') ? state.obdMapKpa : null;
+      const timVal = (hasObd && typeof state.obdTimingDeg === 'number' && !isNaN(state.obdTimingDeg)) ? state.obdTimingDeg : null;
+      const stftVal = (hasObd && typeof state.obdStftPct === 'number' && !isNaN(state.obdStftPct)) ? state.obdStftPct : null;
+      const fuelVal = (hasObd && typeof state.obdFuelLevel === 'number') ? state.obdFuelLevel : null;
+      const vVal = (typeof state.voltage === 'number' && state.voltage > 5) ? state.voltage : null;
+
+      const elThr = document.getElementById('ck-fs-thr-val');
+      if (elThr) elThr.textContent = thrVal !== null ? (thrVal + ' %') : '-- %';
+      const elThrBar = document.getElementById('ck-fs-thr-bar');
+      if (elThrBar) elThrBar.style.width = (thrVal !== null ? thrVal : 0) + '%';
+
+      const elLoad = document.getElementById('ck-fs-load-val');
+      if (elLoad) elLoad.textContent = loadVal !== null ? (loadVal + ' %') : '-- %';
+      const elLoadBar = document.getElementById('ck-fs-load-bar');
+      if (elLoadBar) elLoadBar.style.width = (loadVal !== null ? loadVal : 0) + '%';
+
+      const elIat = document.getElementById('ck-fs-iat');
+      if (elIat) elIat.textContent = iatVal !== null ? (iatVal + '°') : '--°';
+      const elMap = document.getElementById('ck-fs-map');
+      if (elMap) elMap.textContent = mapVal !== null ? (mapVal + ' kPa') : '-- kPa';
+      const elTim = document.getElementById('ck-fs-timing');
+      if (elTim) elTim.textContent = timVal !== null ? ((timVal >= 0 ? '+' : '') + timVal.toFixed(0) + '°') : '--°';
+      const elStft = document.getElementById('ck-fs-stft');
+      if (elStft) elStft.textContent = stftVal !== null ? ((stftVal >= 0 ? '+' : '') + stftVal.toFixed(1) + '%') : '--%';
+      const elFuel = document.getElementById('ck-fs-fuel');
+      if (elFuel) elFuel.textContent = fuelVal !== null ? (fuelVal + '%') : '--%';
+      const elSrc = document.getElementById('ck-fs-ecu-src');
+      if (elSrc) elSrc.textContent = hasObd ? String(state.obdTransport || 'OBD2').toUpperCase() : 'SIN OBD2';
+
+      const elBattSt = document.getElementById('ck-fs-batt-state');
+      if (elBattSt) {
+        if (vVal === null) { elBattSt.textContent = ''; }
+        else if (vVal >= 13.4 && vVal <= 15.0) { elBattSt.textContent = 'Alt. OK'; elBattSt.className = 'text-[10px] text-emerald-400'; }
+        else if (vVal > 15.0) { elBattSt.textContent = 'Alta !'; elBattSt.className = 'text-[10px] text-amber-400'; }
+        else if (vVal >= 12.1) { elBattSt.textContent = 'Reposo'; elBattSt.className = 'text-[10px] text-[var(--mute)]'; }
+        else { elBattSt.textContent = 'Baja !'; elBattSt.className = 'text-[10px] text-amber-400'; }
+      }
+
+      const el060 = document.getElementById('ck-fs-perf-060');
+      if (el060) el060.textContent = state.perf060Sec !== null ? (state.perf060Sec.toFixed(1) + 's') : '--s';
+      const el0100 = document.getElementById('ck-fs-perf-0100');
+      if (el0100) el0100.textContent = state.perf0100Sec !== null ? (state.perf0100Sec.toFixed(1) + 's') : '--s';
+      const elMax = document.getElementById('ck-fs-perf-max');
+      if (elMax) elMax.textContent = `${formatSpeedVal(state.perfMaxSpeed || 0)} ${speedUnitLabel()} · ${state.perfMaxRpm || 0}`;
+
+      const milBadge = document.getElementById('ck-fs-mil-badge');
+      const miniDtcBtn = document.getElementById('ck-mini-dtc-btn');
+      if (milBadge) {
+        if (!hasObd) {
+          milBadge.textContent = 'OBD2 en espera';
+          milBadge.className = 'text-[11px] font-semibold text-[var(--mute)] truncate';
+        } else if (state.obdMilOn || (state.obdDtcCount || 0) > 0) {
+          milBadge.textContent = `⚠️ MIL · ${state.obdDtcCount || 1} falla(s)`;
+          milBadge.className = 'text-[11px] font-bold text-amber-400 truncate';
+        } else {
+          milBadge.textContent = 'ECU OK · 0 fallas';
+          milBadge.className = 'text-[11px] font-semibold text-emerald-400 truncate';
+        }
+      }
+      if (miniDtcBtn) {
+        miniDtcBtn.textContent = (hasObd && (state.obdMilOn || state.obdDtcCount > 0))
+          ? (`⚠️ Check Engine (${state.obdDtcCount || 1})`)
+          : 'Escáner Check Engine';
+      }
+
+      const miniThr = document.getElementById('ck-mini-thr');
+      if (miniThr) miniThr.textContent = thrVal !== null ? (thrVal + '%') : '--%';
+      const miniLoad = document.getElementById('ck-mini-load');
+      if (miniLoad) miniLoad.textContent = loadVal !== null ? (loadVal + '%') : '--%';
+      const miniBatt = document.getElementById('ck-mini-batt');
+      if (miniBatt) miniBatt.textContent = vVal !== null ? (vVal.toFixed(1) + ' V') : '-- V';
+    }
+
+    function openObdDtcModal(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      let ov = document.getElementById('obd-dtc-modal-overlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'obd-dtc-modal-overlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+        ov.onclick = function (ev) { if (ev.target === ov) closeObdDtcModal(); };
+        ov.innerHTML =
+          '<div class="ethereal-card rounded-3xl p-5 flex flex-col gap-3" style="width:100%;max-width:540px;max-height:82vh;">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<div>' +
+                '<h3 class="font-sora text-base font-bold text-[var(--ink)]">Escáner Check Engine (OBD-II)</h3>' +
+                '<p id="obd-dtc-modal-sub" class="text-xs text-[var(--mute)] mt-0.5">Lectura directa de fallas confirmadas (Modo 03) y pendientes (Modo 07)</p>' +
+              '</div>' +
+              '<button type="button" onclick="closeObdDtcModal()" class="pressable w-8 h-8 rounded-full bt-soft-item flex items-center justify-center text-sm font-bold">✕</button>' +
+            '</div>' +
+            '<div id="obd-dtc-results-box" style="max-height:220px;" class="overflow-y-auto flex flex-col gap-2 py-1"></div>' +
+            '<div class="text-[11px] text-[var(--mute)] leading-snug">Nota técnica: Vgate iCar Pro lee toda la ECU del motor vía OBD-II estándar (RPM, velocidad, acelerador, carga, MAP, voltaje, fallas). Luces y puertas van por red de carrocería (CANBUS aparte).</div>' +
+            '<div class="flex items-center justify-between gap-2 pt-1">' +
+              '<button type="button" id="btn-obd-dtc-clear" onclick="clearObdDtcsFromModal()" class="pressable px-3.5 py-2 rounded-xl border border-[var(--line)] text-xs font-semibold text-amber-400">Borrar códigos (Modo 04)</button>' +
+              '<button type="button" id="btn-obd-dtc-scan" onclick="runObdDtcScan()" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Escanear ahora</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(ov);
+      }
+      ov.style.display = 'flex';
+      runObdDtcScan();
+    }
+
+    function closeObdDtcModal() {
+      const ov = document.getElementById('obd-dtc-modal-overlay');
+      if (ov) ov.style.display = 'none';
+    }
+
+    function runObdDtcScan() {
+      const box = document.getElementById('obd-dtc-results-box');
+      const sub = document.getElementById('obd-dtc-modal-sub');
+      if (sub) sub.textContent = 'Consultando ECU del Chevrolet Joy (Modos 01 / 03 / 07)...';
+      if (box) box.innerHTML = '<div class="bt-soft-item p-4 text-center text-xs text-[var(--mute)]">Escaneando códigos de falla en la ECU...</div>';
+      if (window.AndroidBridge && typeof window.AndroidBridge.scanObdDtcsAsync === 'function') {
+        window.AndroidBridge.scanObdDtcsAsync();
+      } else {
+        setTimeout(() => {
+          window.onObdDtcScanResult({ ok: true, milOn: false, dtcCount: 0, stored: [], pending: [] });
+        }, 400);
+      }
+    }
+
+    function clearObdDtcsFromModal() {
+      if (!state.obdConnected) {
+        showJoyToast('OBD2', 'Conecta primero el Vgate iCar Pro', 'warn');
+        return;
+      }
+      const box = document.getElementById('obd-dtc-results-box');
+      if (box) box.innerHTML = '<div class="bt-soft-item p-4 text-center text-xs text-amber-400">Enviando comando Modo 04 para borrar códigos y apagar Check Engine...</div>';
+      if (window.AndroidBridge && typeof window.AndroidBridge.clearObdDtcsAsync === 'function') {
+        window.AndroidBridge.clearObdDtcsAsync();
+      }
+    }
+
+    window.onObdDtcScanResult = function (res) {
+      if (!res) return;
+      if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { return; } }
+      const box = document.getElementById('obd-dtc-results-box');
+      const sub = document.getElementById('obd-dtc-modal-sub');
+      if (!res.ok) {
+        if (sub) sub.textContent = 'Escaneo no disponible';
+        if (box) box.innerHTML = `<div class="bt-soft-item p-4 text-center text-xs text-amber-400">${escapeObdHtml(res.error || 'OBD2 desconectado')}</div>`;
+        return;
+      }
+      const stored = Array.isArray(res.stored) ? res.stored : [];
+      const pending = Array.isArray(res.pending) ? res.pending : [];
+      state.obdMilOn = !!res.milOn;
+      state.obdDtcCount = typeof res.dtcCount === 'number' ? res.dtcCount : stored.length;
+      updateCockpitProTelemetryUI();
+      if (sub) {
+        sub.textContent = state.obdMilOn
+          ? `Luz Check Engine ACTIVA · ${stored.length} confirmada(s), ${pending.length} pendiente(s)`
+          : `Luz Check Engine apagada · ${stored.length} confirmada(s), ${pending.length} pendiente(s)`;
+      }
+      if (!box) return;
+      if (stored.length === 0 && pending.length === 0) {
+        box.innerHTML = '<div class="bt-soft-item p-4 text-center text-xs text-emerald-400 font-semibold">✓ Sin códigos de falla en la ECU · Motor sin errores registrados</div>';
+        return;
+      }
+      let html = '';
+      stored.forEach(item => {
+        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-mono font-bold text-xs text-amber-400">${escapeObdHtml(item.code)} · Confirmada</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
+      });
+      pending.forEach(item => {
+        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-mono font-bold text-xs text-cyan-300">${escapeObdHtml(item.code)} · Pendiente</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
+      });
+      box.innerHTML = html;
+    };
+
+    window.onObdDtcClearResult = function (res) {
+      if (!res) return;
+      if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e) { return; } }
+      if (res.ok) {
+        state.obdMilOn = !!res.milOn;
+        state.obdDtcCount = res.dtcCount || 0;
+        showJoyToast('Check Engine', 'Códigos DTC borrados correctamente en la ECU', 'ok');
+        runObdDtcScan();
+      } else {
+        showJoyToast('Check Engine', res.error || 'No se pudieron borrar los códigos', 'warn');
+      }
+    };
+
     function updateTelemetryUI() {
       const sp = Math.round(state.speed);
       const spDisp = formatSpeedVal(sp);
       const uLbl = speedUnitLabel();
       const rp = Math.round(state.rpm);
-      const deg = -135 + (Math.min(9000, rp) / 9000) * 270;
+      const deg = -135 + (Math.min(7500, rp) / 7500) * 270;
       const spDeg = -135 + (Math.min(200, sp) / 200) * 270;
+      const nfsGearTxt = state.obdConnected ? formatGearDisplay(state.gear, rp, 'nfs') : (sp > 2 ? formatGearDisplay(state.gear, 0, 'nfs') : 'N');
+      const sportGearTxt = state.obdConnected ? formatGearDisplay(state.gear, rp, 'sport') : (sp > 2 ? `GPS · ${state.gear}` : 'EN ESPERA · N');
+      const arcGearTxt = state.obdConnected ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm` : (sp > 2 ? `GPS · ${spDisp} ${uLbl}` : 'N · En espera');
 
       document.querySelectorAll('.joy-speed-unit').forEach(el => {
         if (el.textContent !== uLbl) el.textContent = uLbl;
@@ -20421,7 +21005,7 @@
       if (homeNfsGrp) homeNfsGrp.style.display = '';
       document.getElementById('home-nfs-needle').setAttribute('transform', `rotate(${(state.obdConnected ? deg : spDeg).toFixed(1)} 100 100)`);
       document.getElementById('home-nfs-speed').textContent = spDisp;
-      document.getElementById('home-nfs-gear').textContent = state.obdConnected ? `▲${state.gear}` : (sp > 0 ? `▲${state.gear}` : 'N');
+      document.getElementById('home-nfs-gear').textContent = nfsGearTxt;
 
       const homeArcLen = Math.min(352, Math.max(12, (sp / 200) * 352));
       document.getElementById('home-arc-bar').setAttribute('stroke-dasharray', `${homeArcLen.toFixed(0)} 600`);
@@ -20432,12 +21016,12 @@
       const homeSportLen = Math.min(318, Math.max(12, (sp / 200) * 318));
       document.getElementById('home-sport-bar').setAttribute('stroke-dasharray', `${homeSportLen.toFixed(0)} 600`);
       document.getElementById('home-sport-speed').textContent = spDisp;
-      document.getElementById('home-sport-gear').textContent = state.obdConnected ? `M${state.gear}` : (sp > 0 ? `M${state.gear}` : 'N');
+      document.getElementById('home-sport-gear').textContent = state.obdConnected ? formatGearDisplay(state.gear, rp, 'arc') : (sp > 2 ? String(state.gear) : 'N');
 
-      // Home 4-Row Telemetry Table: Row 1 value (Marcha OBD2 vs GPS)
+      // Home 4-Row Telemetry Table: Row 1 value (Marcha real OBD2 vs GPS)
       document.getElementById('home-rpm-text').textContent = state.obdConnected
-        ? `M${state.gear} · ${rp} rpm`
-        : (sp > 0 ? `▲${state.gear} · ${spDisp} ${uLbl}` : 'N · -- rpm');
+        ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm`
+        : (sp > 2 ? `${spDisp} ${uLbl} · GPS` : 'N · -- rpm');
 
       // 2. Cockpit Gauges (NFS, Arc, Sport)
       const ckNfsGrp = document.getElementById('ck-nfs-gear-grp');
@@ -20446,10 +21030,10 @@
       if (ckNfsSub) ckNfsSub.style.display = '';
       document.getElementById('ck-nfs-needle').setAttribute('transform', `rotate(${(state.obdConnected ? deg : spDeg).toFixed(1)} 100 100)`);
       document.getElementById('ck-nfs-speed').textContent = spDisp;
-      document.getElementById('ck-nfs-gear').textContent = state.obdConnected ? `▲${state.gear}` : (sp > 0 ? `▲${state.gear}` : 'N');
+      document.getElementById('ck-nfs-gear').textContent = nfsGearTxt;
       document.getElementById('ck-nfs-rpm-sub').textContent = state.obdConnected
         ? `${rp} rpm · ${formatTemp(state.obdTemp)}${state.engineHot ? ' !' : ''}`
-        : (sp > 0 ? `${spDisp} ${uLbl} · GPS` : 'OBD2 Desconectado');
+        : (sp > 2 ? `${spDisp} ${uLbl} · GPS` : 'OBD2 Desconectado');
 
       const arcLen = Math.min(452, Math.max(16, (sp / 200) * 452));
       document.getElementById('cockpit-cyan-arc').setAttribute('stroke-dasharray', `${arcLen.toFixed(0)} 680`);
@@ -20457,17 +21041,20 @@
       const ckArcGear = document.getElementById('cockpit-gear-rpm');
       if (ckArcGear) {
         ckArcGear.style.display = '';
-        ckArcGear.textContent = state.obdConnected ? `M${state.gear} · ${rp} rpm` : (sp > 0 ? `GPS · ▲${state.gear}` : 'N · En espera');
+        ckArcGear.textContent = arcGearTxt;
       }
       const ckArcHealth = document.getElementById('cockpit-health-line');
       if (ckArcHealth) {
         ckArcHealth.style.display = '';
+        ckArcHealth.textContent = state.obdConnected
+          ? `${formatTemp(state.obdTemp)} · ${state.voltage ? state.voltage.toFixed(1) + ' V' : '-- V'}${typeof state.obdThrottle === 'number' ? (' · Acel ' + state.obdThrottle + '%') : ''}`
+          : (state.voltage ? `Sin OBD2 · ${state.voltage.toFixed(1)} V` : 'Sin conexión OBD2 · -- V');
       }
 
       const ckSportGear = document.getElementById('ck-sport-gear');
       if (ckSportGear) {
         ckSportGear.style.display = '';
-        ckSportGear.textContent = state.obdConnected ? `MARCHA M${state.gear}` : (sp > 0 ? `GPS M${state.gear}` : 'EN ESPERA · N');
+        ckSportGear.textContent = sportGearTxt;
       }
       const ckSportRpm = document.getElementById('ck-sport-rpm');
       if (ckSportRpm) {
@@ -20480,11 +21067,15 @@
 
       const fsRpm = document.getElementById('ck-fs-rpm');
       if (fsRpm) {
-        fsRpm.textContent = state.obdConnected ? `${rp} rpm` : (sp > 0 ? `${spDisp} ${uLbl}` : '-- rpm');
+        fsRpm.textContent = state.obdConnected ? `${rp} rpm` : (sp > 2 ? `${spDisp} ${uLbl}` : '-- rpm');
       }
 
       const mapSp = document.getElementById('map-speed-val');
-      if (mapSp) mapSp.textContent = spDisp;
+      if (mapSp) mapSp.textContent = String(spDisp);
+
+      if (state.tab === 'cockpit') {
+        updateCockpitProTelemetryUI();
+      }
     }
 
     function renderAll() {
@@ -21180,21 +21771,26 @@
       document.getElementById('ck-gauge-arc').className = gs === 'arc' ? 'relative w-full h-full flex items-center justify-center' : 'hidden';
       document.getElementById('ck-gauge-sport').className = gs === 'sport' ? 'relative w-full h-full flex items-center justify-center' : 'hidden';
 
-      // Sync Cockpit Fullscreen Speedometer Mode
+      // Sync Cockpit Fullscreen Speedometer Pro Mode
       const fs = state.cockpitFullscreen;
       document.getElementById('cockpit-left-car-col').className = fs ? 'hidden' : 'col-span-5 flex flex-col items-center justify-center relative h-full';
       document.getElementById('cockpit-right-gauge-col').className = fs
-        ? 'col-span-12 flex items-center justify-center gap-7'
-        : 'col-span-7 flex items-center justify-center';
+        ? 'col-span-12 flex flex-col items-center justify-center gap-2'
+        : 'col-span-7 flex flex-col items-center justify-center gap-2 pt-1';
       document.getElementById('cockpit-gauge-wrapper').className = fs
-        ? 'relative w-80 h-80 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300 scale-105'
-        : 'relative w-72 h-72 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300';
-      document.getElementById('ck-fs-left-wing').className = fs ? 'ethereal-card rounded-2xl p-4 w-52 flex flex-col gap-2 text-xs tabular-nums' : 'hidden';
-      document.getElementById('ck-fs-right-wing').className = fs ? 'ethereal-card rounded-2xl p-4 w-52 flex flex-col gap-2 text-xs tabular-nums' : 'hidden';
+        ? 'relative w-72 h-72 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300 scale-105'
+        : 'relative w-64 h-64 flex items-center justify-center cursor-grab active:cursor-grabbing select-none transition-all duration-300';
+      document.getElementById('ck-fs-left-wing').className = fs ? 'ethereal-card rounded-2xl p-3.5 flex flex-col gap-2 text-xs tabular-nums' : 'hidden';
+      document.getElementById('ck-fs-right-wing').className = fs ? 'ethereal-card rounded-2xl p-3.5 flex flex-col gap-2 text-xs tabular-nums' : 'hidden';
+      const fsTpmsStrip = document.getElementById('ck-fs-tpms-strip');
+      if (fsTpmsStrip) fsTpmsStrip.className = fs ? 'flex items-center gap-2 text-[11px] tabular-nums px-3 py-1 rounded-full ethereal-card' : 'hidden';
+      const normalEcuStrip = document.getElementById('ck-normal-ecu-strip');
+      if (normalEcuStrip) normalEcuStrip.className = fs ? 'hidden' : 'flex items-center justify-center gap-2 text-[11px] tabular-nums flex-wrap';
       document.getElementById('ck-fs-psi-fl').textContent = state.tpmsConnected ? `${formatPressure(state.psi.fl, true)}${state.tireAlertWheels && state.tireAlertWheels.fl ? ' !' : ''}` : formatPressure(null, true);
       document.getElementById('ck-fs-psi-fl').className = (state.tpmsConnected && state.tireAlertWheels && state.tireAlertWheels.fl) ? 'font-bold text-amber-500' : 'font-semibold text-[var(--accent)]';
       document.getElementById('ck-fs-temp').textContent = tempVal;
       document.getElementById('ck-fs-temp').className = (state.obdConnected && state.engineHot) ? 'font-bold text-amber-500' : 'font-semibold';
+      updateCockpitProTelemetryUI();
 
       // --- SYNC ACOPLAMIENTO INFORMACIÓN DEL SISTEMA + CORBATÍN CHEVROLET CON PLACA ---
       const hasPlate = !!(r5State.plate && r5State.plate.trim().length > 0);
@@ -21870,9 +22466,9 @@
           }
         } catch (e) { }
         if (inSettings) {
-          updateMoreSystemReadouts();
+          updateMoreSystemReadouts(false);
           if (state.settingsSubView === 'more' && !_ajRangeDragging) {
-            renderMoreSettings();
+            patchMoreSettingsValuesInPlace();
           }
         }
       }
@@ -21922,48 +22518,101 @@
 
     window.onTelemetryUpdate = function (data) {
       if (!data) return;
-      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}`;
+      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
+      const nowTs = Date.now();
       if (typeof data.gpsTimeMs === 'number') {
         handleClockOrDateSync(data.gpsTimeMs);
       }
-      if (typeof data.obdSpeed === 'number' && data.obdSpeed >= 0 && !data.speed) {
-        data.speed = data.obdSpeed;
+
+      const isObdPayload = (typeof data.obdConnected === 'boolean' || typeof data.obdSpeed === 'number' || typeof data.rpm === 'number');
+
+      if (typeof data.obdTransport === 'string') state.obdTransport = data.obdTransport;
+      if (typeof data.obdDevice === 'string') state.obdDevice = data.obdDevice;
+      if (typeof data.obdLastError === 'string') state.obdLastError = data.obdLastError;
+      if (typeof data.obdConnected === 'boolean') {
+        state.obdConnected = data.obdConnected;
+        state.sensorWaitMode = !data.obdConnected;
+        if (!data.obdConnected) {
+          state.obdFreshSpeedAt = 0;
+          if (typeof data.obdTransport !== 'string') state.obdTransport = 'disconnected';
+        }
+      }
+
+      // Strict speed authority: OBD2 ECU speed (010D) wins when connected — GPS 0 km/h NEVER overwrites OBD2!
+      if (typeof data.obdSpeed === 'number' && !isNaN(data.obdSpeed) && data.obdSpeed >= 0) {
+        state.obdSpeed = Math.round(data.obdSpeed);
+        if (state.obdConnected && (data.obdFreshSpeed !== false || state.obdSpeed > 0 || state.obdFreshSpeedAt > 0)) {
+          state.obdFreshSpeedAt = nowTs;
+          state.speed = state.obdSpeed;
+        }
       }
       if (typeof data.speed === 'number' && !isNaN(data.speed)) {
-        state.speed = Math.round(data.speed);
-        state.obdSpeed = state.speed;
-        state.gear = state.speed === 0 ? 1 : Math.min(5, Math.max(1, Math.ceil(state.speed / 38)));
-        const limitKmh = Number(state.speedLimitAlert || 100);
-        const nowTs = Date.now();
-        if (state.speedAlertEnabled && state.speed > limitKmh && nowTs - (state.lastSpeedWarnAt || 0) > 30000) {
-          state.lastSpeedWarnAt = nowTs;
-          playAlertChime('warn');
-          enqueueNotification({
-            type: 'alert',
-            dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0',
-            title: `Límite de velocidad (${formatSpeedVal(state.speed)} ${speedUnitLabel()})`,
-            tag: `Aviso configurado en ${formatSpeedVal(limitKmh)} ${speedUnitLabel()}`,
-            tagClass: 'text-[11px] font-semibold text-amber-400 pl-1'
-          });
+        const cleanSpd = Math.max(0, Math.round(data.speed));
+        if (!isObdPayload) {
+          state.gpsSpeed = cleanSpd;
+        }
+        const obdSpeedAuthoritative = state.obdConnected && state.obdFreshSpeedAt > 0 && (nowTs - state.obdFreshSpeedAt < 4500);
+        if (!obdSpeedAuthoritative) {
+          state.speed = cleanSpd;
         }
       }
-      if (typeof data.obdSpeed === 'number' && data.obdSpeed >= 0) {
-        state.obdSpeed = Math.round(data.obdSpeed);
-        if (typeof data.speed !== 'number' || data.speed <= 0) {
-          state.speed = state.obdSpeed;
-          state.gear = state.speed === 0 ? 1 : Math.min(5, Math.max(1, Math.ceil(state.speed / 38)));
-        }
-      }
+
       if (typeof data.tripKm === 'number') {
         state.tripKm = data.tripKm;
       }
-      if (typeof data.rpm === 'number') {
-        state.rpm = Math.round(data.rpm);
-        state.gear = state.speed === 0 ? 1 : Math.min(5, Math.max(1, Math.ceil(state.speed / 38)));
+      if (typeof data.rpm === 'number' && !isNaN(data.rpm)) {
+        state.rpm = Math.max(0, Math.round(data.rpm));
       }
-      if (typeof data.load === 'number' && data.load >= 0) {
-        state.obdLoad = data.load;
+      const loadVal = typeof data.loadPct === 'number' ? data.loadPct : data.load;
+      if (typeof loadVal === 'number' && loadVal >= 0) {
+        state.obdLoad = Math.round(loadVal);
       }
+      if (typeof data.throttlePct === 'number' && data.throttlePct >= 0) {
+        state.obdThrottle = Math.round(data.throttlePct);
+      }
+      if (typeof data.mapKpa === 'number' && data.mapKpa > 0) {
+        state.obdMapKpa = Math.round(data.mapKpa);
+      }
+      if (typeof data.intakeTempC === 'number' && data.intakeTempC > -50) {
+        state.obdIntakeTemp = Math.round(data.intakeTempC);
+      }
+      if (typeof data.timingDeg === 'number' && !isNaN(data.timingDeg)) {
+        state.obdTimingDeg = data.timingDeg;
+      }
+      if (typeof data.stftPct === 'number' && !isNaN(data.stftPct)) {
+        state.obdStftPct = data.stftPct;
+      }
+      if (typeof data.fuelLevelPct === 'number' && data.fuelLevelPct >= 0) {
+        state.obdFuelLevel = Math.round(data.fuelLevelPct);
+      }
+      if (typeof data.milOn === 'boolean') {
+        state.obdMilOn = data.milOn;
+      }
+      if (typeof data.dtcCount === 'number' && data.dtcCount >= 0) {
+        state.obdDtcCount = data.dtcCount;
+      }
+
+      // Compute REAL gear (RPM / km/h mechanical ratio for Chevrolet Joy 1.4L 5-speed manual)
+      if (state.obdConnected) {
+        computeJoyManualGear(state.rpm, state.speed);
+      } else {
+        state.gear = state.speed <= 2 ? 'N' : Math.min(5, Math.max(1, Math.ceil(state.speed / 32)));
+      }
+      updateJoyPerfTracker(state.speed, state.rpm);
+
+      const limitKmh = Number(state.speedLimitAlert || 100);
+      if (state.speedAlertEnabled && state.speed > limitKmh && nowTs - (state.lastSpeedWarnAt || 0) > 30000) {
+        state.lastSpeedWarnAt = nowTs;
+        playAlertChime('warn');
+        enqueueNotification({
+          type: 'alert',
+          dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0',
+          title: `Límite de velocidad (${formatSpeedVal(state.speed)} ${speedUnitLabel()})`,
+          tag: `Aviso configurado en ${formatSpeedVal(limitKmh)} ${speedUnitLabel()}`,
+          tagClass: 'text-[11px] font-semibold text-amber-400 pl-1'
+        });
+      }
+
       const cTemp = typeof data.coolantTemp === 'number' && data.coolantTemp > -40
         ? data.coolantTemp
         : (typeof data.temp === 'number' && data.temp > -40 ? data.temp : null);
@@ -21979,16 +22628,6 @@
       }
       if (typeof data.engineHot === 'boolean') {
         state.engineHot = data.engineHot || (typeof state.obdTemp === 'number' && state.obdTemp >= (state.hotTempAlert || 105));
-      }
-      if (typeof data.obdTransport === 'string') state.obdTransport = data.obdTransport;
-      if (typeof data.obdDevice === 'string') state.obdDevice = data.obdDevice;
-      if (typeof data.obdLastError === 'string') state.obdLastError = data.obdLastError;
-      if (typeof data.obdConnected === 'boolean') {
-        state.obdConnected = data.obdConnected;
-        state.sensorWaitMode = !data.obdConnected;
-        if (!data.obdConnected && typeof data.obdTransport !== 'string') {
-          state.obdTransport = 'disconnected';
-        }
       }
       if (state.tab === 'settings' && state.settingsSubView === 'bt' && state.btRightTab === 'obd') {
         renderObdScannerPane();

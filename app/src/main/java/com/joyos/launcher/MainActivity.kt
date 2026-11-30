@@ -207,6 +207,30 @@ class MainActivity : ComponentActivity() {
             onGetObdSetupStatus = {
                 try { obdManager.getSetupStatusJson().toString() } catch (_: Throwable) { "{}" }
             },
+            onScanObdDtcsAsync = {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val res = try { obdManager.requestDtcScan() } catch (e: Throwable) {
+                        JSONObject().put("ok", false).put("error", e.message ?: "Error DTC")
+                    }
+                    runOnUiThread {
+                        try {
+                            webView.evaluateJavascript("if (typeof window.onObdDtcScanResult === 'function') window.onObdDtcScanResult($res);", null)
+                        } catch (_: Throwable) {}
+                    }
+                }
+            },
+            onClearObdDtcsAsync = {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val res = try { obdManager.requestClearDtcs() } catch (e: Throwable) {
+                        JSONObject().put("ok", false).put("error", e.message ?: "Error al borrar")
+                    }
+                    runOnUiThread {
+                        try {
+                            webView.evaluateJavascript("if (typeof window.onObdDtcClearResult === 'function') window.onObdDtcClearResult($res);", null)
+                        } catch (_: Throwable) {}
+                    }
+                }
+            },
             onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
@@ -257,7 +281,16 @@ class MainActivity : ComponentActivity() {
                 put("coolantTemp", if (obd.coolantTempC > -90) obd.coolantTempC else JSONObject.NULL)
                 put("engineHot", hot)
                 put("obdSpeed", obd.speedKmh)
+                put("obdFreshSpeed", obd.hasFreshSpeed)
                 put("loadPct", if (obd.engineLoadPct >= 0) obd.engineLoadPct else JSONObject.NULL)
+                put("throttlePct", if (obd.throttlePct >= 0) obd.throttlePct else JSONObject.NULL)
+                put("mapKpa", if (obd.mapKpa > 0) obd.mapKpa else JSONObject.NULL)
+                put("intakeTempC", if (obd.intakeTempC > -90) obd.intakeTempC else JSONObject.NULL)
+                put("timingDeg", if (!obd.timingAdvanceDeg.isNaN()) String.format(Locale.US, "%.1f", obd.timingAdvanceDeg).toDouble() else JSONObject.NULL)
+                put("stftPct", if (!obd.stftPct.isNaN()) String.format(Locale.US, "%.1f", obd.stftPct).toDouble() else JSONObject.NULL)
+                put("fuelLevelPct", if (obd.fuelLevelPct >= 0) obd.fuelLevelPct else JSONObject.NULL)
+                put("milOn", obd.milOn)
+                put("dtcCount", obd.dtcCount)
                 put("obdConnected", obd.connected)
                 put("obdTransport", obd.transport)
                 put("obdDevice", obd.deviceName)
@@ -1195,18 +1228,22 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("MissingPermission")
     private fun connectBtDeviceProxy(address: String): Boolean {
         return try {
-            val adapter = btAdapter ?: return false
+            val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
             ) {
                 return false
             }
-            val device = adapter.getRemoteDevice(address) ?: return false
+            val device = adapter.getRemoteDevice(address.trim().uppercase(Locale.US)) ?: return false
             var anyRequested = false
             val order = intArrayOf(16, 11, BluetoothProfile.A2DP, BluetoothProfile.HEADSET)
             for (profileId in order) {
                 val proxy = btProfileProxies[profileId] ?: continue
                 try {
+                    try {
+                        val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
+                        sp.invoke(proxy, device, 1000) // PRIORITY_AUTO_CONNECT
+                    } catch (_: Throwable) {}
                     val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
                     if (ok) anyRequested = true
@@ -1221,19 +1258,23 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("MissingPermission")
     private fun disconnectBtDeviceProxy(address: String, skipObd: Boolean = true): Boolean {
         return try {
-            val adapter = btAdapter ?: return false
+            val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
             ) {
                 return false
             }
-            val device = adapter.getRemoteDevice(address) ?: return false
+            val device = adapter.getRemoteDevice(address.trim().uppercase(Locale.US)) ?: return false
             if (skipObd && isObdBluetoothName(try { device.name } catch (_: Throwable) { null })) {
                 return false
             }
             var anyRequested = false
             for ((_, proxy) in btProfileProxies) {
                 try {
+                    try {
+                        val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
+                        sp.invoke(proxy, device, 0) // PRIORITY_OFF so OEM auto-connect yields to new profile's phone
+                    } catch (_: Throwable) {}
                     val m = proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
                     if (ok) anyRequested = true
@@ -1246,16 +1287,33 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun switchProfileBluetoothProxy(targetAddress: String): Boolean {
-        val adapter = btAdapter ?: return false
-        if (!adapter.isEnabled || targetAddress.isBlank()) return false
+    private fun switchProfileBluetoothProxy(targetAddress: String): String {
+        val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter()
+        val cleanTarget = targetAddress.trim().uppercase(Locale.US)
+        if (adapter == null || !adapter.isEnabled || !BluetoothAdapter.checkBluetoothAddress(cleanTarget)) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("address", cleanTarget)
+                put("message", "Bluetooth apagado o dirección inválida")
+            }.toString()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) {
-            return false
+            return JSONObject().apply {
+                put("ok", false)
+                put("address", cleanTarget)
+                put("message", "Falta permiso BLUETOOTH_CONNECT")
+            }.toString()
         }
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                // Wait up to 3.2s during cold boot for HFP_CLIENT (16) / A2DP_SINK (11) proxies to bind
+                var waited = 0
+                while (btProfileProxies.isEmpty() && waited < 3200) {
+                    delay(200)
+                    waited += 200
+                }
                 val otherConnectedPhones = mutableSetOf<String>()
                 var targetAlreadyConnected = false
                 for ((profileId, proxy) in btProfileProxies) {
@@ -1264,33 +1322,64 @@ class MainActivity : ComponentActivity() {
                     }
                     val list = try { proxy.connectedDevices } catch (_: Throwable) { emptyList() }
                     for (dev in list) {
-                        val addr = dev.address ?: continue
+                        val addr = dev.address?.uppercase(Locale.US) ?: continue
                         val name = try { dev.name } catch (_: Throwable) { null }
                         if (isObdBluetoothName(name)) continue
-                        if (addr.equals(targetAddress, ignoreCase = true)) {
-                            targetAlreadyConnected = true
-                        } else {
-                            otherConnectedPhones.add(addr)
-                        }
+                        if (addr == cleanTarget) targetAlreadyConnected = true
+                        else otherConnectedPhones.add(addr)
                     }
                 }
+                // Also inspect bonded devices via hidden isConnected() in case OEM stack hides connectedDevices
+                try {
+                    for (dev in adapter.bondedDevices ?: emptySet()) {
+                        val addr = dev.address?.uppercase(Locale.US) ?: continue
+                        if (isObdBluetoothName(try { dev.name } catch (_: Throwable) { null })) continue
+                        val isConn = try { (dev.javaClass.getMethod("isConnected").invoke(dev) as? Boolean) == true } catch (_: Throwable) { false }
+                        if (isConn) {
+                            if (addr == cleanTarget) targetAlreadyConnected = true
+                            else otherConnectedPhones.add(addr)
+                        }
+                    }
+                } catch (_: Throwable) {}
+
+                var anyDisconnOk = false
                 for (otherAddr in otherConnectedPhones) {
-                    disconnectBtDeviceProxy(otherAddr, skipObd = true)
+                    if (disconnectBtDeviceProxy(otherAddr, skipObd = true)) anyDisconnOk = true
                 }
                 if (otherConnectedPhones.isNotEmpty()) {
-                    delay(850)
+                    delay(950)
                 }
+
+                var connectRequested = targetAlreadyConnected
                 if (!targetAlreadyConnected || otherConnectedPhones.isNotEmpty()) {
-                    connectBtDeviceProxy(targetAddress)
-                    delay(1200)
+                    connectRequested = connectBtDeviceProxy(cleanTarget)
+                    delay(1400)
+                    if (!connectRequested) {
+                        connectRequested = connectBtDeviceProxy(cleanTarget)
+                    }
                     focusA2dpSinkProxy()
                 }
                 refreshBtTelemetryFromProfiles()
+
+                val feedback = JSONObject().apply {
+                    put("ok", connectRequested || anyDisconnOk || targetAlreadyConnected)
+                    put("restricted", !connectRequested && !targetAlreadyConnected)
+                    put("address", cleanTarget)
+                }
+                runOnUiThread {
+                    try {
+                        webView.evaluateJavascript("if (typeof window.onProfileBtSwitchResult === 'function') window.onProfileBtSwitchResult($feedback);", null)
+                    } catch (_: Throwable) {}
+                }
             } catch (e: Throwable) {
                 Log.w("JoyOS", "switchProfileBluetoothProxy handled: ${e.message}")
             }
         }
-        return true
+        return JSONObject().apply {
+            put("ok", true)
+            put("address", cleanTarget)
+            put("message", "Cambiando conexión Bluetooth al teléfono del perfil...")
+        }.toString()
     }
 
     @SuppressLint("MissingPermission")
@@ -2080,7 +2169,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.8"
+                        userAgentString = "$baseUa JoyOS/1.1.9"
                     }
                 } catch (_: Throwable) {}
             }
