@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
@@ -39,6 +40,15 @@ data class ObdState(
     val batteryVoltage: Double = -1.0,
     val engineLoadPct: Int = -1,
     val consumptionKmL: Double = -1.0,
+    val throttlePct: Int = -1,
+    val mapKpa: Int = -1,
+    val intakeTempC: Int = -99,
+    val timingAdvanceDeg: Double = Double.NaN,
+    val stftPct: Double = Double.NaN,
+    val fuelLevelPct: Int = -1,
+    val milOn: Boolean = false,
+    val dtcCount: Int = 0,
+    val hasFreshSpeed: Boolean = false,
     val connected: Boolean = false,
     val transport: String = "disconnected",
     val deviceName: String = "",
@@ -46,13 +56,12 @@ data class ObdState(
 )
 
 /**
- * Dual-mode OBD2 telemetry manager engineered for Vgate iCar Pro BLE 4.0 Dual & ELM327 adapters:
- * 1. BLE GATT (`IOS-Vlink` / Vgate 18F0 / FFE0 / FFF0 / Nordic UART / generic Notify+Write)
- *    with zero-PIN direct connection (never conflicts with phone A2DP/HFP).
- * 2. Classic Bluetooth SPP (`Android-Vlink` / `V-LINK` / `OBDII` / `ELM327`) with:
- *    - Programmatic `createBond()` + Auto-PIN (`1234` / custom) hook for AC8227L ROMs without BT Settings
- *    - 3-way RFCOMM fallback: Secure SPP -> Insecure SPP -> Reflection Channel 1
- * 3. Persisted preferred OBD2 MAC/transport/PIN so JoyOS reconnects directly on every boot.
+ * Dual-mode OBD2 telemetry & diagnostics manager engineered for Vgate iCar Pro BLE 4.0 Dual
+ * & Chevrolet Joy 1.4L 8V (SAE J1979 / ISO 15765-4 CAN):
+ * - Fast loop (~220ms): RPM (010C), ECU Speed (010D), Throttle Position (0111)
+ * - Medium loop: Coolant (0105), Load (0104), Intake MAP (010B), Timing Advance (010E), STFT (0106)
+ * - Slow loop: Voltage (ATRV / 0142), IAT (010F), Fuel Level (012F), MIL/DTC count (0101), Fuel Economy
+ * - On-demand Check Engine DTC Scanner (Mode 03 stored + Mode 07 pending) & Clear (Mode 04)
  */
 class ObdBleManager(
     private val context: Context,
@@ -92,6 +101,64 @@ class ObdBleManager(
             "0000180a-0000-1000-8000-00805f9b34fb"
         )
 
+        private val DTC_DESCRIPTIONS_ES = mapOf(
+            "P0105" to "Sensor presión múltiple MAP — fallo circuito",
+            "P0106" to "Sensor presión MAP — rango o desempeño",
+            "P0107" to "Sensor presión MAP — entrada baja",
+            "P0108" to "Sensor presión MAP — entrada alta",
+            "P0112" to "Sensor temperatura aire admisión (IAT) — entrada baja",
+            "P0113" to "Sensor temperatura aire admisión (IAT) — entrada alta",
+            "P0115" to "Sensor temperatura refrigerante (ECT) — circuito",
+            "P0117" to "Sensor temperatura refrigerante (ECT) — señal baja",
+            "P0118" to "Sensor temperatura refrigerante (ECT) — señal alta",
+            "P0120" to "Sensor posición acelerador (TPS A) — circuito",
+            "P0121" to "Sensor posición acelerador (TPS A) — rango",
+            "P0122" to "Sensor posición acelerador (TPS A) — voltaje bajo",
+            "P0123" to "Sensor posición acelerador (TPS A) — voltaje alto",
+            "P0128" to "Termostato: temperatura refrigerante por debajo de rango",
+            "P0130" to "Sensor de oxígeno (Banco 1, Sensor 1) — circuito",
+            "P0131" to "Sensor de oxígeno B1S1 — voltaje bajo",
+            "P0132" to "Sensor de oxígeno B1S1 — voltaje alto",
+            "P0133" to "Sensor de oxígeno B1S1 — respuesta lenta",
+            "P0134" to "Sensor de oxígeno B1S1 — sin actividad",
+            "P0135" to "Calefactor sensor de oxígeno B1S1 — circuito",
+            "P0136" to "Sensor de oxígeno posterior (B1S2) — circuito",
+            "P0141" to "Calefactor sensor de oxígeno posterior (B1S2)",
+            "P0171" to "Mezcla demasiado pobre (exceso aire / fuga vacío / inyector)",
+            "P0172" to "Mezcla demasiado rica (exceso gasolina / sensor O2)",
+            "P0201" to "Inyector cilindro 1 — fallo circuito",
+            "P0202" to "Inyector cilindro 2 — fallo circuito",
+            "P0203" to "Inyector cilindro 3 — fallo circuito",
+            "P0204" to "Inyector cilindro 4 — fallo circuito",
+            "P0220" to "Sensor posición acelerador (TPS B) — circuito",
+            "P0300" to "Fallo de encendido aleatorio/múltiple (bujías/cables/bobina)",
+            "P0301" to "Fallo de encendido detectado en cilindro 1",
+            "P0302" to "Fallo de encendido detectado en cilindro 2",
+            "P0303" to "Fallo de encendido detectado en cilindro 3",
+            "P0304" to "Fallo de encendido detectado en cilindro 4",
+            "P0325" to "Sensor de detonación (Knock) — circuito",
+            "P0335" to "Sensor posición cigüeñal (CKP) — fallo señal",
+            "P0340" to "Sensor posición árbol de levas (CMP) — circuito",
+            "P0351" to "Bobina de encendido A — fallo primario/secundario",
+            "P0352" to "Bobina de encendido B — fallo primario/secundario",
+            "P0420" to "Eficiencia catalizador por debajo del umbral (Banco 1)",
+            "P0440" to "Sistema evaporativo EVAP — falla general",
+            "P0442" to "Fuga pequeña en sistema EVAP (revisar tapa gasolina)",
+            "P0443" to "Válvula purga canister EVAP — circuito",
+            "P0455" to "Fuga grande en sistema EVAP (tapa gasolina floja)",
+            "P0500" to "Sensor velocidad vehículo (VSS) — sin señal",
+            "P0505" to "Sistema control de ralentí — falla",
+            "P0506" to "Ralentí por debajo de RPM esperadas",
+            "P0507" to "Ralentí por encima de RPM esperadas",
+            "P0560" to "Voltaje de sistema irregular",
+            "P0562" to "Voltaje de batería/alternador demasiado bajo",
+            "P0563" to "Voltaje de batería/alternador demasiado alto",
+            "P0606" to "Procesador interno ECU — fallo",
+            "P2101" to "Actuador cuerpo de aceleración electrónico — rango",
+            "P2135" to "Correlación sensores acelerador TPS A/B",
+            "U0100" to "Pérdida de comunicación con módulo ECU/PCM"
+        )
+
         fun matchesObdDeviceName(name: String?): Boolean {
             if (name.isNullOrBlank()) return false
             val u = name.uppercase(Locale.US)
@@ -105,6 +172,62 @@ class ObdBleManager(
             if (name.isNullOrBlank()) return false
             val u = name.uppercase(Locale.US)
             return u.contains("IOS-VLINK") || u.contains("IOS-V") || u.contains("BLE")
+        }
+
+        fun describeDtcEs(code: String): String {
+            return DTC_DESCRIPTIONS_ES[code.uppercase(Locale.US)] ?: when (code.firstOrNull()?.uppercaseChar()) {
+                'P' -> "Código motor / transmisión ($code)"
+                'C' -> "Código chasis / frenos ABS ($code)"
+                'B' -> "Código carrocería / cabina ($code)"
+                'U' -> "Código comunicación red CAN ($code)"
+                else -> "Código de diagnóstico OBD2 ($code)"
+            }
+        }
+
+        fun parseDtcResponse(raw: String, modeHeader: String): List<String> {
+            val clean = raw.uppercase(Locale.US)
+                .replace("\r", " ")
+                .replace("\n", " ")
+                .replace(">", " ")
+                .trim()
+            if (clean.isEmpty() || clean.contains("NO DATA") || clean.contains("ERROR") || clean.contains("?")) {
+                return emptyList()
+            }
+            val hexOnly = clean.replace(Regex("[^0-9A-F]"), "")
+            val out = LinkedHashSet<String>()
+            var pos = 0
+            while (pos < hexOnly.length) {
+                val hdrIdx = hexOnly.indexOf(modeHeader, pos)
+                if (hdrIdx < 0) break
+                var cursor = hdrIdx + modeHeader.length
+                // On ISO 15765-4 CAN, byte immediately after 43/47 can be the DTC count if total remaining nibbles is odd-byte (e.g. 43 02 01 33 03 00)
+                val remHex = hexOnly.substring(cursor)
+                val remBytes = remHex.length / 2
+                if (remBytes >= 3 && remBytes % 2 == 1) {
+                    val maybeCount = remHex.substring(0, 2).toIntOrNull(16) ?: 0
+                    if (maybeCount in 1..20 && maybeCount * 2 <= remBytes - 1) {
+                        cursor += 2
+                    }
+                }
+                while (cursor + 4 <= hexOnly.length) {
+                    val b1 = hexOnly.substring(cursor, cursor + 2).toIntOrNull(16) ?: break
+                    val b2 = hexOnly.substring(cursor + 2, cursor + 4).toIntOrNull(16) ?: break
+                    cursor += 4
+                    if (b1 == 0 && b2 == 0) continue
+                    val prefix = when ((b1 and 0xC0) shr 6) {
+                        0 -> 'P'
+                        1 -> 'C'
+                        2 -> 'B'
+                        else -> 'U'
+                    }
+                    val d2 = (b1 and 0x30) shr 4
+                    val d3 = b1 and 0x0F
+                    val code = String.format(Locale.US, "%c%d%X%02X", prefix, d2, d3, b2)
+                    out.add(code)
+                }
+                pos = cursor.coerceAtLeast(hdrIdx + 2)
+            }
+            return out.toList()
         }
     }
 
@@ -127,12 +250,54 @@ class ObdBleManager(
     @Volatile
     private var pendingGattCmd: CompletableDeferred<String>? = null
 
+    // On-demand Check Engine DTC scan/clear requests processed cleanly inside the active ELM327 loop
+    @Volatile
+    private var pendingDtcScanReq: CompletableDeferred<JSONObject>? = null
+    @Volatile
+    private var pendingDtcClearReq: CompletableDeferred<JSONObject>? = null
+
     private fun prefs() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun getSavedMac(): String = prefs().getString(KEY_SAVED_MAC, "")?.trim() ?: ""
     fun getSavedName(): String = prefs().getString(KEY_SAVED_NAME, "")?.trim() ?: ""
     fun getSavedTransport(): String = prefs().getString(KEY_SAVED_TRANSPORT, "auto")?.trim() ?: "auto"
     fun getSavedPin(): String = prefs().getString(KEY_SAVED_PIN, "1234")?.trim()?.ifEmpty { "1234" } ?: "1234"
+
+    suspend fun requestDtcScan(): JSONObject {
+        if (!currentState.connected) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("error", "Conecta primero el Vgate iCar Pro en Ajustes → Bluetooth → OBD2")
+                put("stored", JSONArray())
+                put("pending", JSONArray())
+            }
+        }
+        val def = CompletableDeferred<JSONObject>()
+        pendingDtcScanReq = def
+        return withTimeoutOrNull(9000L) { def.await() } ?: JSONObject().apply {
+            pendingDtcScanReq = null
+            put("ok", false)
+            put("error", "Tiempo de espera agotado leyendo códigos DTC de la ECU")
+            put("stored", JSONArray())
+            put("pending", JSONArray())
+        }
+    }
+
+    suspend fun requestClearDtcs(): JSONObject {
+        if (!currentState.connected) {
+            return JSONObject().apply {
+                put("ok", false)
+                put("error", "OBD2 desconectado")
+            }
+        }
+        val def = CompletableDeferred<JSONObject>()
+        pendingDtcClearReq = def
+        return withTimeoutOrNull(8000L) { def.await() } ?: JSONObject().apply {
+            pendingDtcClearReq = null
+            put("ok", false)
+            put("error", "La ECU no confirmó el borrado de fallas")
+        }
+    }
 
     fun getSetupStatusJson(): JSONObject {
         val adapter = getAdapter()
@@ -145,6 +310,8 @@ class ObdBleManager(
             put("lastError", currentState.lastError)
             put("rpm", currentState.rpm)
             put("voltage", if (currentState.batteryVoltage > 5.0) currentState.batteryVoltage else JSONObject.NULL)
+            put("milOn", currentState.milOn)
+            put("dtcCount", currentState.dtcCount)
             put("savedMac", getSavedMac())
             put("savedName", getSavedName())
             put("savedTransport", getSavedTransport())
@@ -233,7 +400,6 @@ class ObdBleManager(
                 val savedPin = getSavedPin()
                 var sessionRan = false
 
-                // 0. If user explicitly selected a target OBD2 device, connect directly to it first
                 if (savedMac.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(savedMac)) {
                     val targetDev = try { adapter.getRemoteDevice(savedMac) } catch (_: Throwable) { null }
                     if (targetDev != null) {
@@ -257,7 +423,6 @@ class ObdBleManager(
                 if (!isActive || !isRunning.get()) break
                 if (scanPaused.get()) continue
 
-                // 1. Try BLE GATT scan & connect (preferring IOS-Vlink / 18F0 — works with ZERO PIN and zero phone conflict!)
                 if (!sessionRan) {
                     try {
                         sessionRan = runBleGattScanAndSession(adapter, savedMac)
@@ -271,7 +436,6 @@ class ObdBleManager(
                 if (!isActive || !isRunning.get()) break
                 if (scanPaused.get()) continue
 
-                // 2. Try Classic Bluetooth SPP for paired ANDROID-VLINK / V-LINK / OBD2 devices
                 if (!sessionRan) {
                     try {
                         val obdDevice = findPairedObdDevice(adapter)
@@ -335,7 +499,6 @@ class ObdBleManager(
             )
             var initiated = false
             try {
-                // Explicitly request BR/EDR Classic transport on Dual-Mode adapters (Android-Vlink)
                 val m = device.javaClass.getMethod("createBond", Int::class.javaPrimitiveType)
                 initiated = (m.invoke(device, BluetoothDevice.TRANSPORT_BREDR) as? Boolean) == true
             } catch (_: Throwable) {}
@@ -361,7 +524,6 @@ class ObdBleManager(
     @Suppress("MissingPermission")
     private fun openClassicRfcommSocket(device: BluetoothDevice): Pair<BluetoothSocket?, String> {
         var lastErr = "rfcomm_failed"
-        // Attempt 1: Standard secure SPP UUID
         try {
             val s = device.createRfcommSocketToServiceRecord(SPP_UUID)
             s.connect()
@@ -370,7 +532,6 @@ class ObdBleManager(
             lastErr = e.message ?: "spp_secure_failed"
         }
 
-        // Attempt 2: Insecure SPP UUID (works on ELM327/Vgate when OEM ROM skips full bonding)
         try {
             val s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
             s.connect()
@@ -379,7 +540,6 @@ class ObdBleManager(
             lastErr = e.message ?: "spp_insecure_failed"
         }
 
-        // Attempt 3: Direct RFCOMM Channel 1 via reflection (bypasses Android 8.1 MediaTek SDP bugs)
         try {
             val m = device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType)
             val s = m.invoke(device, 1) as? BluetoothSocket
@@ -522,7 +682,6 @@ class ObdBleManager(
                 if (prev == null || cand.score > prev.score) {
                     candidates[addr] = cand
                 }
-                // Stop waiting immediately only for a high-confidence BLE endpoint (IOS-Vlink or 18F0/FFE0/FFF0)
                 if (score >= 55 && !instantPick.isCompleted) {
                     instantPick.complete(cand)
                 }
@@ -590,16 +749,14 @@ class ObdBleManager(
                         if (!connectedReady.isCompleted) connectedReady.complete(false)
                         return
                     }
-                    val setupResult = configureGattCharacteristics(gatt)
-                    when (setupResult) {
-                        2 -> { // Immediate ready (no CCCD descriptor needed)
+                    when (configureGattCharacteristics(gatt)) {
+                        2 -> {
                             gattReady.set(true)
                             if (!connectedReady.isCompleted) connectedReady.complete(true)
                         }
                         0 -> {
                             if (!connectedReady.isCompleted) connectedReady.complete(false)
                         }
-                        // 1 -> waiting for onDescriptorWrite callback
                     }
                 }
 
@@ -636,7 +793,6 @@ class ObdBleManager(
             try {
                 val connectedGatt = withTimeoutOrNull(6500) { servicesTrigger.await() }
                 if (connectedGatt != null) {
-                    // Android 8.1 MediaTek BLE stack requires a short settle delay before discoverServices()
                     delay(280)
                     connectedGatt.discoverServices()
                 }
@@ -677,9 +833,6 @@ class ObdBleManager(
         return false
     }
 
-    /**
-     * Returns 1 if waiting for onDescriptorWrite, 2 if immediately ready (no CCCD), 0 if incompatible.
-     */
     @Suppress("MissingPermission", "DEPRECATION")
     private fun configureGattCharacteristics(gatt: BluetoothGatt): Int {
         val candidates = listOf(
@@ -703,7 +856,6 @@ class ObdBleManager(
             }
         }
 
-        // Generic fallback: discover any non-standard service with a Notify/Indicate + Write characteristic
         if (notifyChar == null || writeChar == null) {
             for (svc in gatt.services ?: emptyList()) {
                 val svcStr = svc.uuid.toString().lowercase(Locale.ROOT)
@@ -768,6 +920,10 @@ class ObdBleManager(
         return res
     }
 
+    private fun isPidUnsupported(raw: String): Boolean {
+        return raw.contains("NO DATA", ignoreCase = true) || raw.contains("?", ignoreCase = true)
+    }
+
     private suspend fun initializeAndPollElm327(
         devName: String,
         transport: String,
@@ -785,12 +941,35 @@ class ObdBleManager(
         var rpm = 0
         var coolantC = -99
         var obdSpeed = 0
+        var hasFreshSpeed = false
         var loadPct = -1
-        var kmL = -1.0
+        var throttlePct = -1
         var mapKpa = -1
+        var intakeTempC = -99
+        var timingDeg = Double.NaN
+        var stftPct = Double.NaN
+        var fuelLevelPct = -1
+        var milOn = false
+        var dtcCount = 0
+        var kmL = -1.0
         var iatK = 298.0
+
+        // Auto-probed PID availability flags (avoids wasting polling cycles on unsupported PIDs)
         var hasMafPid = true
+        var hasThrottlePid = true
+        var hasMapPid = true
+        var hasTimingPid = true
+        var hasStftPid = true
+        var hasFuelPid = true
+        var hasCtrlVoltPid = true
         var emptyCycles = 0
+
+        // Initial check of MIL / DTC count (PID 0101)
+        val initMil = parseMilAndDtcCount(sendCmd("0101"))
+        if (initMil != null) {
+            milOn = initMil.first
+            dtcCount = initMil.second
+        }
 
         emitState(
             ObdState(
@@ -800,6 +979,15 @@ class ObdBleManager(
                 batteryVoltage = voltage,
                 engineLoadPct = loadPct,
                 consumptionKmL = kmL,
+                throttlePct = throttlePct,
+                mapKpa = mapKpa,
+                intakeTempC = intakeTempC,
+                timingAdvanceDeg = timingDeg,
+                stftPct = stftPct,
+                fuelLevelPct = fuelLevelPct,
+                milOn = milOn,
+                dtcCount = dtcCount,
+                hasFreshSpeed = hasFreshSpeed,
                 connected = true,
                 transport = transport,
                 deviceName = devName
@@ -808,6 +996,65 @@ class ObdBleManager(
 
         var tick = 0
         while (isRunning.get() && (transport != "ble-gatt" || gattReady.get())) {
+            // Process on-demand Check Engine DTC scan/clear requests cleanly on the same ELM327 channel
+            val scanReq = pendingDtcScanReq
+            if (scanReq != null) {
+                pendingDtcScanReq = null
+                try {
+                    val m01 = parseMilAndDtcCount(sendCmd("0101"))
+                    if (m01 != null) {
+                        milOn = m01.first
+                        dtcCount = m01.second
+                    }
+                    val stored = parseDtcResponse(sendCmd("03"), "43")
+                    val pending = parseDtcResponse(sendCmd("07"), "47")
+                    val storedArr = JSONArray()
+                    stored.forEach { c ->
+                        storedArr.put(JSONObject().put("code", c).put("desc", describeDtcEs(c)))
+                    }
+                    val pendingArr = JSONArray()
+                    pending.forEach { c ->
+                        pendingArr.put(JSONObject().put("code", c).put("desc", describeDtcEs(c)))
+                    }
+                    if (stored.size > dtcCount) dtcCount = stored.size
+                    scanReq.complete(JSONObject().apply {
+                        put("ok", true)
+                        put("milOn", milOn || stored.isNotEmpty())
+                        put("dtcCount", dtcCount)
+                        put("stored", storedArr)
+                        put("pending", pendingArr)
+                    })
+                } catch (e: Throwable) {
+                    scanReq.complete(JSONObject().put("ok", false).put("error", e.message ?: "Error leyendo DTC"))
+                }
+            }
+
+            val clearReq = pendingDtcClearReq
+            if (clearReq != null) {
+                pendingDtcClearReq = null
+                try {
+                    val resp = sendCmd("04")
+                    delay(350)
+                    val m01 = parseMilAndDtcCount(sendCmd("0101"))
+                    if (m01 != null) {
+                        milOn = m01.first
+                        dtcCount = m01.second
+                    } else {
+                        milOn = false
+                        dtcCount = 0
+                    }
+                    val ok = resp.contains("44", ignoreCase = true) || !resp.contains("ERROR", ignoreCase = true)
+                    clearReq.complete(JSONObject().apply {
+                        put("ok", ok)
+                        put("milOn", milOn)
+                        put("dtcCount", dtcCount)
+                    })
+                } catch (e: Throwable) {
+                    clearReq.complete(JSONObject().put("ok", false).put("error", e.message ?: "Error borrando DTC"))
+                }
+            }
+
+            // FAST LOOP: RPM (010C), Speed (010D), Throttle (0111)
             val rpmHex = sendCmd("010C")
             val parsedRpm = parseRpm(rpmHex)
             if (parsedRpm >= 0) {
@@ -819,45 +1066,102 @@ class ObdBleManager(
 
             val spdHex = sendCmd("010D")
             val parsedSpd = parseSingleBytePid(spdHex, "410D")
-            if (parsedSpd >= 0) obdSpeed = parsedSpd
-
-            if (tick % 3 == 0) {
-                val tempHex = sendCmd("0105")
-                val parsedTemp = parseCoolantTemp(tempHex)
-                if (parsedTemp > -90) coolantC = parsedTemp
-
-                val loadHex = sendCmd("0104")
-                val parsedLoad = parseSingleBytePid(loadHex, "4104")
-                if (parsedLoad >= 0) loadPct = ((parsedLoad * 100.0) / 255.0).toInt()
+            if (parsedSpd >= 0) {
+                obdSpeed = parsedSpd
+                hasFreshSpeed = true
+            } else if (rpm == 0 && emptyCycles >= 3) {
+                obdSpeed = 0
             }
 
-            if (tick % 4 == 0) {
-                val v = parseVoltage(sendCmd("ATRV"))
-                if (v > 5.0) voltage = v
+            if (hasThrottlePid) {
+                val thrHex = sendCmd("0111")
+                val rawThr = parseSingleBytePid(thrHex, "4111")
+                if (rawThr >= 0) {
+                    throttlePct = ((rawThr * 100.0) / 255.0).toInt().coerceIn(0, 100)
+                } else if (isPidUnsupported(thrHex)) {
+                    hasThrottlePid = false
+                }
+            }
+
+            // STAGGERED MEDIUM LOOP (1-2 extra PIDs per tick so RPM/Speed stay responsive!)
+            when (tick % 4) {
+                0 -> {
+                    val tempHex = sendCmd("0105")
+                    val parsedTemp = parseCoolantTemp(tempHex)
+                    if (parsedTemp > -90) coolantC = parsedTemp
+
+                    val loadHex = sendCmd("0104")
+                    val parsedLoad = parseSingleBytePid(loadHex, "4104")
+                    if (parsedLoad >= 0) loadPct = ((parsedLoad * 100.0) / 255.0).toInt().coerceIn(0, 100)
+                }
+                1 -> {
+                    if (hasMapPid) {
+                        val mapHex = sendCmd("010B")
+                        val mVal = parseSingleBytePid(mapHex, "410B")
+                        if (mVal > 0) mapKpa = mVal
+                        else if (isPidUnsupported(mapHex)) hasMapPid = false
+                    }
+                    if (hasTimingPid) {
+                        val timHex = sendCmd("010E")
+                        val rawTim = parseSingleBytePid(timHex, "410E")
+                        if (rawTim >= 0) timingDeg = (rawTim / 2.0) - 64.0
+                        else if (isPidUnsupported(timHex)) hasTimingPid = false
+                    }
+                }
+                2 -> {
+                    if (hasStftPid) {
+                        val stftHex = sendCmd("0106")
+                        val rawStft = parseSingleBytePid(stftHex, "4106")
+                        if (rawStft >= 0) stftPct = ((rawStft - 128) * 100.0) / 128.0
+                        else if (isPidUnsupported(stftHex)) hasStftPid = false
+                    }
+                    val v = parseVoltage(sendCmd("ATRV"))
+                    if (v > 5.0) {
+                        voltage = v
+                    } else if (hasCtrlVoltPid) {
+                        val cvHex = sendCmd("0142")
+                        val cvRaw = parseTwoBytePid(cvHex, "4142")
+                        if (cvRaw > 5000) voltage = cvRaw / 1000.0
+                        else if (isPidUnsupported(cvHex)) hasCtrlVoltPid = false
+                    }
+                }
+                3 -> {
+                    val iatHex = sendCmd("010F")
+                    val iatRaw = parseSingleBytePid(iatHex, "410F")
+                    if (iatRaw >= 0) {
+                        intakeTempC = iatRaw - 40
+                        iatK = (intakeTempC + 273.15).coerceIn(240.0, 360.0)
+                    }
+                    if (hasFuelPid && tick % 12 == 3) {
+                        val fuelHex = sendCmd("012F")
+                        val rawFuel = parseSingleBytePid(fuelHex, "412F")
+                        if (rawFuel >= 0) fuelLevelPct = ((rawFuel * 100.0) / 255.0).toInt().coerceIn(0, 100)
+                        else if (isPidUnsupported(fuelHex)) hasFuelPid = false
+                    }
+                    if (tick % 16 == 3) {
+                        val m01 = parseMilAndDtcCount(sendCmd("0101"))
+                        if (m01 != null) {
+                            milOn = m01.first
+                            dtcCount = m01.second
+                        }
+                    }
+                }
             }
 
             // Fuel economy: Prefer physical MAF (0110), fallback to MAP (010B) + IAT (010F) Speed-Density (1.4L 8V Chevrolet Joy)
             var instantMafGps = -1.0
-            if (hasMafPid) {
+            if (hasMafPid && tick % 2 == 0) {
                 val mafHex = sendCmd("0110")
                 val m = parseTwoBytePid(mafHex, "4110")
                 if (m >= 0) {
                     instantMafGps = m / 100.0
-                } else if (mafHex.contains("NO DATA", true) || mafHex.contains("?", true)) {
+                } else if (isPidUnsupported(mafHex)) {
                     hasMafPid = false
                 }
             }
-            if (!hasMafPid && tick % 2 == 0) {
-                val mapVal = parseSingleBytePid(sendCmd("010B"), "410B")
-                if (mapVal > 0) mapKpa = mapVal
-                if (tick % 8 == 0) {
-                    val iatRaw = parseSingleBytePid(sendCmd("010F"), "410F")
-                    if (iatRaw >= 0) iatK = (iatRaw - 40 + 273.15).coerceIn(240.0, 360.0)
-                }
-                if (rpm > 350 && mapKpa > 10) {
-                    val imap = (rpm * mapKpa) / (iatK * 2.0)
-                    instantMafGps = (imap / 60.0) * 0.84 * 1.389 * 28.97 / 8.314
-                }
+            if (!hasMafPid && rpm > 350 && mapKpa > 10) {
+                val imap = (rpm * mapKpa) / (iatK * 2.0)
+                instantMafGps = (imap / 60.0) * 0.84 * 1.389 * 28.97 / 8.314
             }
 
             if (instantMafGps > 0.2 && obdSpeed > 3) {
@@ -868,7 +1172,6 @@ class ObdBleManager(
                 }
             }
 
-            // If transport died completely (e.g. car ignition turned off / dongle slept)
             if (emptyCycles > 20 && parseVoltage(sendCmd("ATRV")) < 0) {
                 break
             }
@@ -881,13 +1184,22 @@ class ObdBleManager(
                     batteryVoltage = voltage,
                     engineLoadPct = loadPct,
                     consumptionKmL = kmL,
+                    throttlePct = throttlePct,
+                    mapKpa = mapKpa,
+                    intakeTempC = intakeTempC,
+                    timingAdvanceDeg = timingDeg,
+                    stftPct = stftPct,
+                    fuelLevelPct = fuelLevelPct,
+                    milOn = milOn,
+                    dtcCount = dtcCount,
+                    hasFreshSpeed = hasFreshSpeed,
                     connected = true,
                     transport = transport,
                     deviceName = devName
                 )
             )
             tick++
-            delay(280)
+            delay(220)
         }
     }
 
@@ -908,6 +1220,13 @@ class ObdBleManager(
             i += 2
         }
         return if (out.isNotEmpty()) out else null
+    }
+
+    private fun parseMilAndDtcCount(raw: String): Pair<Boolean, Int>? {
+        val b = extractPidBytes(raw, "4101") ?: return null
+        val mil = (b[0] and 0x80) != 0
+        val count = b[0] and 0x7F
+        return mil to count
     }
 
     private fun parseRpm(raw: String): Int {
