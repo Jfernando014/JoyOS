@@ -358,6 +358,9 @@ class MainActivity : ComponentActivity() {
         }
         attachMediaSessionsIfAllowed()
         oemBtRouter.start()
+        try { gpsManager.startTracking() } catch (_: Throwable) {}
+        try { obdManager.start(lifecycleScope) } catch (_: Throwable) {}
+        try { tpmsReceiver.register() } catch (_: Throwable) {}
         scheduleBackgroundOtaCheck()
 
         // Handle back button: as a Home Launcher, navigate back to home view rather than exiting
@@ -1889,6 +1892,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         try { tpmsReceiver.handleUsbAttachIntent(intent) } catch (_: Throwable) {}
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            runOnUiThread {
+                try {
+                    webView.evaluateJavascript(
+                        "if (typeof switchTab === 'function' && typeof state !== 'undefined' && state.tab !== 'home') switchTab('home');",
+                        null
+                    )
+                } catch (_: Throwable) {}
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -2011,11 +2024,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         try { hideSystemUI() } catch (_: Throwable) {}
+        // Keep OBD2 / GPS / TPMS idempotently alive across Home/Settings switches (zero 5s reconnect!)
         try { gpsManager.startTracking() } catch (_: Throwable) {}
         try { obdManager.start(lifecycleScope) } catch (_: Throwable) {}
         try { tpmsReceiver.register() } catch (_: Throwable) {}
         try { attachMediaSessionsIfAllowed() } catch (_: Throwable) {}
-        try { focusA2dpSinkProxy() } catch (_: Throwable) {}
         try { refreshBtTelemetryFromProfiles() } catch (_: Throwable) {}
         try {
             mediaPollHandler.removeCallbacks(mediaPollRunnable)
@@ -2025,11 +2038,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
+        // Only stop interactive BT scan & UI poll on pause — NEVER tear down OBD2, GPS, TPMS, or music!
+        try { stopInteractiveBtScan(resumeObdBg = true) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
-        try { gpsManager.stopTracking() } catch (_: Throwable) {}
-        try { obdManager.stop() } catch (_: Throwable) {}
-        try { tpmsReceiver.unregister() } catch (_: Throwable) {}
     }
 
     override fun onTrimMemory(level: Int) {
@@ -2047,6 +2058,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
+        try { gpsManager.stopTracking() } catch (_: Throwable) {}
+        try { obdManager.stop() } catch (_: Throwable) {}
+        try { tpmsReceiver.unregister() } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnCallNotificationCallback(null) } catch (_: Throwable) {}
