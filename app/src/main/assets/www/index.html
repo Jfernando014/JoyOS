@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.9 -->
-  <title>JoyOS Production v1.1.9 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.10 -->
+  <title>JoyOS Production v1.1.10 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7714,7 +7714,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.9</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.10</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -11179,7 +11179,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.9';
+    const JOYOS_VERSION = '1.1.10';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -11852,6 +11852,7 @@
       perfArmed: true,
       _gearPending: 'N',
       _gearPendingCount: 0,
+      reverseGear: false,
       btScanning: false,
       btScanBleSupported: true,
       btScanLocationEnabled: true,
@@ -12449,7 +12450,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.9',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.10',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -16049,7 +16050,7 @@
           { t: 'tog', l: 'Bluetooth', v: true },
           { t: 'info', l: 'Dispositivo vinculado', v: 'Sin vincular' },
           { t: 'act', l: 'Gestor Bluetooth JoyOS', b: 'Abrir', d: 'Lista de dispositivos vinculados, batería y reconexión rápida' },
-          { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre los ajustes Bluetooth nativos de la tablet' },
+          { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre la app Bluetooth de fábrica de la pantalla' },
           { t: 'tog', l: 'Reproducir al conectar', v: false, d: 'Envía Play AVRCP automático al reconectar tu teléfono' },
           { h: 'Audio & Navegación por defecto' },
           { t: 'seg', l: 'Fuente de audio al iniciar', o: ['Última', 'BT', 'Radio', 'USB'], v: 0, d: 'Fuente de sonido al encender la unidad' },
@@ -16121,6 +16122,7 @@
           { t: 'info', l: 'Dispositivos USB conectados (VID:PID)', v: 'Toca Escanear' },
           { t: 'info', l: 'Trama USB TPMS raw (hex)', v: 'Toca Escanear' },
           { t: 'info', l: 'Estado OBD2 (Vgate iCar Pro)', v: 'Toca Escanear' },
+          { t: 'info', l: 'App Bluetooth OEM detectada', v: 'Toca Escanear' },
           { t: 'info', l: 'WebView / Resolución real', v: 'Calculando...' },
           { t: 'info', l: 'Último evento AVRCP / Audio BT', v: 'Esperando stream A2DP' },
           { t: 'act', l: 'Copiar reporte de diagnóstico REA', b: 'Copiar', d: 'Genera y copia un diagnóstico técnico completo de JoyOS' },
@@ -16195,6 +16197,9 @@
           ? `${(data.obd.transport || 'bt').toUpperCase()} · ${data.obd.deviceName || 'OBD2'} (${data.obd.rpm || 0} RPM)`
           : (data.obd.lastError ? `Desconectado (${data.obd.lastError})` : `Desconectado (${data.obd.transport || 'idle'})`);
         setAjCatInfo('info_hw', 'Estado OBD2 (Vgate iCar Pro)', obdTxt);
+      }
+      if (typeof data.oemBtApp === 'string') {
+        setAjCatInfo('info_hw', 'App Bluetooth OEM detectada', data.oemBtApp || 'Ajustes Bluetooth Android (sin app OEM)');
       }
       const uaMatch = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.match(/Chrome\/([\d.]+)/) : null;
       const chromeVer = uaMatch ? uaMatch[1] : 'N/A';
@@ -16894,11 +16899,7 @@
             return;
           }
           if (x.l.includes('Emparejar Bluetooth Android') || x.l.includes('OBD2') || x.l.includes('Vincular')) {
-            if (window.AndroidBridge && typeof window.AndroidBridge.openBluetoothSettings === 'function') {
-              window.AndroidBridge.openBluetoothSettings();
-              return;
-            }
-            openBluetoothDirect();
+            openOemBluetoothDirect();
             return;
           }
           if (x.l.includes('Wi-Fi')) {
@@ -16978,9 +16979,33 @@
               onConfirm: () => {
                 b.textContent = 'Reiniciando...';
                 if (window.AndroidBridge && typeof window.AndroidBridge.rebootDevice === 'function') {
-                  window.AndroidBridge.rebootDevice();
+                  let parsed = { ok: false, message: '' };
+                  try {
+                    const raw = window.AndroidBridge.rebootDevice();
+                    if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+                      parsed = JSON.parse(raw);
+                    } else if (raw === true) {
+                      parsed = { ok: true, message: 'Reiniciando...' };
+                    }
+                  } catch (e) { }
+                  if (!parsed.ok) {
+                    b.textContent = x.b;
+                    showJoySysDialog({
+                      title: 'Reinicio físico requerido',
+                      msg: (parsed.message || 'Esta pantalla no tiene permisos root para reiniciar Android. Usa el botón físico RST o apaga el encendido.') + ' ¿Deseas reiniciar solo la interfaz JoyOS ahora?',
+                      confirmLabel: 'Reiniciar JoyOS',
+                      onConfirm: () => {
+                        if (window.AndroidBridge && typeof window.AndroidBridge.reloadUi === 'function') {
+                          window.AndroidBridge.reloadUi();
+                        } else {
+                          triggerBootCeremony(false);
+                        }
+                      }
+                    });
+                  }
                 } else {
                   triggerBootCeremony(false);
+                  setTimeout(() => { if (b) b.textContent = x.b; }, 1200);
                 }
               }
             });
@@ -20707,18 +20732,38 @@
     }
 
     // --- REAL CHEVROLET JOY 1.4L 5-SPEED MANUAL GEAR ESTIMATOR & PERFORMANCE TIMER ---
+    window.onReverseGearChanged = function (isRev) {
+      state.reverseGear = !!isRev;
+      if (state.reverseGear) {
+        state.gear = 'R';
+        state._gearPending = 'R';
+        state._gearPendingCount = 0;
+      } else if (state.gear === 'R') {
+        state.gear = 'N';
+        state._gearPending = 'N';
+        state._gearPendingCount = 0;
+      }
+      updateTelemetryUI();
+    };
+
     function computeJoyManualGear(rpm, speedKmh) {
+      if (state.reverseGear) {
+        state.gear = 'R';
+        state._gearPending = 'R';
+        state._gearPendingCount = 0;
+        return 'R';
+      }
       const sp = Number(speedKmh) || 0;
       const rp = Number(rpm) || 0;
       let candidate = 'N';
-      if (sp > 2 && rp >= 1050) {
+      if (sp >= 5 && rp >= 1050) {
         const ratio = rp / sp;
         if (ratio >= 102) candidate = 1;
         else if (ratio >= 63) candidate = 2;
         else if (ratio >= 45) candidate = 3;
         else if (ratio >= 35) candidate = 4;
         else candidate = 5;
-      } else if (sp > 2 && rp >= 550 && sp < 14) {
+      } else if (sp >= 5 && rp >= 950 && sp < 14) {
         candidate = 1;
       }
       if (candidate === state.gear) {
@@ -20726,7 +20771,7 @@
         state._gearPendingCount = 0;
         return state.gear;
       }
-      if (candidate === 'N' && sp <= 2) {
+      if (candidate === 'N' && sp <= 4) {
         state._gearPending = 'N';
         state._gearPendingCount = 0;
         state.gear = 'N';
@@ -20746,6 +20791,7 @@
     }
 
     function formatGearDisplay(gear, rpm, style) {
+      if (gear === 'R') return style === 'sport' ? 'REVERSA · R' : 'R';
       if (gear === 'N' || !gear) return style === 'sport' ? 'NEUTRO · N' : 'N';
       const shiftUp = typeof gear === 'number' && gear < 5 && (Number(rpm) || 0) >= 2900;
       if (style === 'sport') return shiftUp ? (`MARCHA ${gear} ▲`) : (`MARCHA ${gear}`);
@@ -20988,9 +21034,10 @@
       const rp = Math.round(state.rpm);
       const deg = -135 + (Math.min(7500, rp) / 7500) * 270;
       const spDeg = -135 + (Math.min(200, sp) / 200) * 270;
-      const nfsGearTxt = state.obdConnected ? formatGearDisplay(state.gear, rp, 'nfs') : (sp > 2 ? formatGearDisplay(state.gear, 0, 'nfs') : 'N');
-      const sportGearTxt = state.obdConnected ? formatGearDisplay(state.gear, rp, 'sport') : (sp > 2 ? `GPS · ${state.gear}` : 'EN ESPERA · N');
-      const arcGearTxt = state.obdConnected ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm` : (sp > 2 ? `GPS · ${spDisp} ${uLbl}` : 'N · En espera');
+      const isRevGear = state.gear === 'R' || !!state.reverseGear;
+      const nfsGearTxt = isRevGear ? 'R' : (state.obdConnected ? formatGearDisplay(state.gear, rp, 'nfs') : (sp > 4 ? formatGearDisplay(state.gear, 0, 'nfs') : 'N'));
+      const sportGearTxt = isRevGear ? 'REVERSA · R' : (state.obdConnected ? formatGearDisplay(state.gear, rp, 'sport') : (sp > 4 ? `GPS · ${state.gear}` : 'EN ESPERA · N'));
+      const arcGearTxt = isRevGear ? (`REVERSA · R${state.obdConnected ? (' · ' + rp + ' rpm') : ''}`) : (state.obdConnected ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm` : (sp > 4 ? `GPS · ${spDisp} ${uLbl}` : 'N · En espera'));
 
       document.querySelectorAll('.joy-speed-unit').forEach(el => {
         if (el.textContent !== uLbl) el.textContent = uLbl;
@@ -21005,7 +21052,9 @@
       if (homeNfsGrp) homeNfsGrp.style.display = '';
       document.getElementById('home-nfs-needle').setAttribute('transform', `rotate(${(state.obdConnected ? deg : spDeg).toFixed(1)} 100 100)`);
       document.getElementById('home-nfs-speed').textContent = spDisp;
-      document.getElementById('home-nfs-gear').textContent = nfsGearTxt;
+      const homeNfsGearEl = document.getElementById('home-nfs-gear');
+      homeNfsGearEl.textContent = nfsGearTxt;
+      homeNfsGearEl.style.fill = isRevGear ? '#fb7185' : '';
 
       const homeArcLen = Math.min(352, Math.max(12, (sp / 200) * 352));
       document.getElementById('home-arc-bar').setAttribute('stroke-dasharray', `${homeArcLen.toFixed(0)} 600`);
@@ -21016,12 +21065,15 @@
       const homeSportLen = Math.min(318, Math.max(12, (sp / 200) * 318));
       document.getElementById('home-sport-bar').setAttribute('stroke-dasharray', `${homeSportLen.toFixed(0)} 600`);
       document.getElementById('home-sport-speed').textContent = spDisp;
-      document.getElementById('home-sport-gear').textContent = state.obdConnected ? formatGearDisplay(state.gear, rp, 'arc') : (sp > 2 ? String(state.gear) : 'N');
+      homeSportGrp.textContent = isRevGear ? 'R' : (state.obdConnected ? formatGearDisplay(state.gear, rp, 'arc') : (sp > 4 ? String(state.gear) : 'N'));
+      homeSportGrp.style.color = isRevGear ? '#fb7185' : '';
 
       // Home 4-Row Telemetry Table: Row 1 value (Marcha real OBD2 vs GPS)
-      document.getElementById('home-rpm-text').textContent = state.obdConnected
-        ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm`
-        : (sp > 2 ? `${spDisp} ${uLbl} · GPS` : 'N · -- rpm');
+      document.getElementById('home-rpm-text').textContent = isRevGear
+        ? (state.obdConnected ? `REVERSA · ${rp} rpm` : 'REVERSA · R')
+        : (state.obdConnected
+          ? `${formatGearDisplay(state.gear, rp, 'arc')} · ${rp} rpm`
+          : (sp > 4 ? `${spDisp} ${uLbl} · GPS` : 'N · -- rpm'));
 
       // 2. Cockpit Gauges (NFS, Arc, Sport)
       const ckNfsGrp = document.getElementById('ck-nfs-gear-grp');
@@ -21030,10 +21082,12 @@
       if (ckNfsSub) ckNfsSub.style.display = '';
       document.getElementById('ck-nfs-needle').setAttribute('transform', `rotate(${(state.obdConnected ? deg : spDeg).toFixed(1)} 100 100)`);
       document.getElementById('ck-nfs-speed').textContent = spDisp;
-      document.getElementById('ck-nfs-gear').textContent = nfsGearTxt;
+      const ckNfsGearEl = document.getElementById('ck-nfs-gear');
+      ckNfsGearEl.textContent = nfsGearTxt;
+      ckNfsGearEl.style.fill = isRevGear ? '#fb7185' : '';
       document.getElementById('ck-nfs-rpm-sub').textContent = state.obdConnected
         ? `${rp} rpm · ${formatTemp(state.obdTemp)}${state.engineHot ? ' !' : ''}`
-        : (sp > 2 ? `${spDisp} ${uLbl} · GPS` : 'OBD2 Desconectado');
+        : (sp > 4 ? `${spDisp} ${uLbl} · GPS` : 'OBD2 Desconectado');
 
       const arcLen = Math.min(452, Math.max(16, (sp / 200) * 452));
       document.getElementById('cockpit-cyan-arc').setAttribute('stroke-dasharray', `${arcLen.toFixed(0)} 680`);
@@ -21042,6 +21096,7 @@
       if (ckArcGear) {
         ckArcGear.style.display = '';
         ckArcGear.textContent = arcGearTxt;
+        ckArcGear.style.color = isRevGear ? '#fb7185' : '';
       }
       const ckArcHealth = document.getElementById('cockpit-health-line');
       if (ckArcHealth) {
@@ -21055,6 +21110,7 @@
       if (ckSportGear) {
         ckSportGear.style.display = '';
         ckSportGear.textContent = sportGearTxt;
+        ckSportGear.style.color = isRevGear ? '#fb7185' : '';
       }
       const ckSportRpm = document.getElementById('ck-sport-rpm');
       if (ckSportRpm) {
@@ -22538,12 +22594,16 @@
         }
       }
 
-      // Strict speed authority: OBD2 ECU speed (010D) wins when connected — GPS 0 km/h NEVER overwrites OBD2!
+      // Strict speed authority: OBD2 ECU speed (010D) wins when connected — GPS 0 km/h NEVER overwrites fresh OBD2!
       if (typeof data.obdSpeed === 'number' && !isNaN(data.obdSpeed) && data.obdSpeed >= 0) {
         state.obdSpeed = Math.round(data.obdSpeed);
-        if (state.obdConnected && (data.obdFreshSpeed !== false || state.obdSpeed > 0 || state.obdFreshSpeedAt > 0)) {
-          state.obdFreshSpeedAt = nowTs;
-          state.speed = state.obdSpeed;
+        if (state.obdConnected) {
+          if (data.obdFreshSpeed !== false) {
+            state.obdFreshSpeedAt = nowTs;
+            state.speed = state.obdSpeed;
+          } else if (state.obdSpeed === 0) {
+            state.speed = 0;
+          }
         }
       }
       if (typeof data.speed === 'number' && !isNaN(data.speed)) {
@@ -22592,11 +22652,13 @@
         state.obdDtcCount = data.dtcCount;
       }
 
-      // Compute REAL gear (RPM / km/h mechanical ratio for Chevrolet Joy 1.4L 5-speed manual)
-      if (state.obdConnected) {
+      // Compute REAL gear (MCU Reverse wire + RPM / km/h mechanical ratio for Chevrolet Joy 1.4L 5-speed manual)
+      if (state.reverseGear) {
+        state.gear = 'R';
+      } else if (state.obdConnected) {
         computeJoyManualGear(state.rpm, state.speed);
       } else {
-        state.gear = state.speed <= 2 ? 'N' : Math.min(5, Math.max(1, Math.ceil(state.speed / 32)));
+        state.gear = state.speed <= 4 ? 'N' : Math.min(5, Math.max(1, Math.ceil(state.speed / 32)));
       }
       updateJoyPerfTracker(state.speed, state.rpm);
 

@@ -358,6 +358,9 @@ class MainActivity : ComponentActivity() {
         }
         attachMediaSessionsIfAllowed()
         oemBtRouter.start()
+        try { gpsManager.startTracking() } catch (_: Throwable) {}
+        try { obdManager.start(lifecycleScope) } catch (_: Throwable) {}
+        try { tpmsReceiver.register() } catch (_: Throwable) {}
         scheduleBackgroundOtaCheck()
 
         // Handle back button: as a Home Launcher, navigate back to home view rather than exiting
@@ -1109,6 +1112,10 @@ class MainActivity : ComponentActivity() {
                         try { pollAvrcpControllerProxy(forceRefresh = true) } catch (_: Throwable) {}
                     }, 600L)
                 }
+                // Auto-heal any paired phone previously stuck at PRIORITY_OFF (0) back to PRIORITY_ON (100)
+                if (profile == 11 || profile == 16 || profile == BluetoothProfile.A2DP || profile == BluetoothProfile.HEADSET) {
+                    healBondedPhonesPriorityOn(proxy)
+                }
                 refreshBtTelemetryFromProfiles()
             }
         }
@@ -1226,6 +1233,23 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
+    private fun healBondedPhonesPriorityOn(proxy: BluetoothProfile) {
+        try {
+            val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return
+            val getPrio = try { proxy.javaClass.getMethod("getPriority", BluetoothDevice::class.java) } catch (_: Throwable) { null }
+            val setPrio = try { proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType) } catch (_: Throwable) { null }
+            if (setPrio == null) return
+            for (dev in adapter.bondedDevices ?: emptySet()) {
+                if (isObdBluetoothName(try { dev.name } catch (_: Throwable) { null })) continue
+                val cur = try { getPrio?.invoke(proxy, dev) as? Int ?: 100 } catch (_: Throwable) { 100 }
+                if (cur <= 0) {
+                    try { setPrio.invoke(proxy, dev, 100) } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    @SuppressLint("MissingPermission")
     private fun connectBtDeviceProxy(address: String): Boolean {
         return try {
             val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return false
@@ -1242,7 +1266,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     try {
                         val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
-                        sp.invoke(proxy, device, 1000) // PRIORITY_AUTO_CONNECT
+                        sp.invoke(proxy, device, 100) // PRIORITY_ON (safe, never permanently disables other devices)
                     } catch (_: Throwable) {}
                     val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
@@ -1271,10 +1295,7 @@ class MainActivity : ComponentActivity() {
             var anyRequested = false
             for ((_, proxy) in btProfileProxies) {
                 try {
-                    try {
-                        val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
-                        sp.invoke(proxy, device, 0) // PRIORITY_OFF so OEM auto-connect yields to new profile's phone
-                    } catch (_: Throwable) {}
+                    // NEVER call setPriority(device, 0) — PRIORITY_OFF permanently locks reconnection on Android 8.1!
                     val m = proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
                     if (ok) anyRequested = true
@@ -1598,6 +1619,54 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    "com.autochips.backcar.action.START",
+                    "android.intent.action.BACKCAR_START" -> {
+                        runOnUiThread {
+                            try {
+                                webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged(true);", null)
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                    "com.autochips.backcar.action.STOP",
+                    "android.intent.action.BACKCAR_STOP" -> {
+                        runOnUiThread {
+                            try {
+                                webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged(false);", null)
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                    "com.xyauto.broadcast.backcar",
+                    "com.ts.MainUI.BACKCAR",
+                    "com.fyt.backcar",
+                    "com.autochips.backcar.action.STATE" -> {
+                        val extras = intent.extras
+                        var isRev: Boolean? = null
+                        if (extras != null) {
+                            for (k in listOf("state", "status", "backcar", "reverse", "is_backcar", "back")) {
+                                if (!extras.containsKey(k)) continue
+                                @Suppress("DEPRECATION")
+                                val v = extras.get(k)
+                                isRev = when (v) {
+                                    is Boolean -> v
+                                    is Number -> v.toInt() != 0
+                                    is String -> {
+                                        val low = v.trim().lowercase(Locale.ROOT)
+                                        low == "1" || low == "true" || low == "on" || low == "start" || low == "reverse"
+                                    }
+                                    else -> null
+                                }
+                                if (isRev != null) break
+                            }
+                        }
+                        if (isRev != null) {
+                            val flag = isRev
+                            runOnUiThread {
+                                try {
+                                    webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged($flag);", null)
+                                } catch (_: Throwable) {}
+                            }
+                        }
+                    }
                 }
             } catch (e: Throwable) {
                 Log.w("JoyOS", "Connectivity/call broadcast error: ${e.message}")
@@ -1628,6 +1697,14 @@ class MainActivity : ComponentActivity() {
                 addAction("com.xyauto.broadcast.volume.change")
                 addAction("com.ts.MainUI.volume")
                 addAction("com.autochips.volume")
+                addAction("com.autochips.backcar.action.START")
+                addAction("com.autochips.backcar.action.STOP")
+                addAction("com.autochips.backcar.action.STATE")
+                addAction("android.intent.action.BACKCAR_START")
+                addAction("android.intent.action.BACKCAR_STOP")
+                addAction("com.xyauto.broadcast.backcar")
+                addAction("com.ts.MainUI.BACKCAR")
+                addAction("com.fyt.backcar")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(connectivityCallReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -1871,6 +1948,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         try { tpmsReceiver.handleUsbAttachIntent(intent) } catch (_: Throwable) {}
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            runOnUiThread {
+                try {
+                    webView.evaluateJavascript(
+                        "if (typeof switchTab === 'function' && typeof state !== 'undefined' && state.tab !== 'home') switchTab('home');",
+                        null
+                    )
+                } catch (_: Throwable) {}
+            }
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1993,11 +2080,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         try { hideSystemUI() } catch (_: Throwable) {}
+        // Keep OBD2 / GPS / TPMS idempotently alive across Home/Settings switches (zero 5s reconnect!)
         try { gpsManager.startTracking() } catch (_: Throwable) {}
         try { obdManager.start(lifecycleScope) } catch (_: Throwable) {}
         try { tpmsReceiver.register() } catch (_: Throwable) {}
         try { attachMediaSessionsIfAllowed() } catch (_: Throwable) {}
-        try { focusA2dpSinkProxy() } catch (_: Throwable) {}
         try { refreshBtTelemetryFromProfiles() } catch (_: Throwable) {}
         try {
             mediaPollHandler.removeCallbacks(mediaPollRunnable)
@@ -2007,11 +2094,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
+        // Only stop interactive BT scan & UI poll on pause — NEVER tear down OBD2, GPS, TPMS, or music!
+        try { stopInteractiveBtScan(resumeObdBg = true) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
-        try { gpsManager.stopTracking() } catch (_: Throwable) {}
-        try { obdManager.stop() } catch (_: Throwable) {}
-        try { tpmsReceiver.unregister() } catch (_: Throwable) {}
     }
 
     override fun onTrimMemory(level: Int) {
@@ -2029,6 +2114,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
+        try { gpsManager.stopTracking() } catch (_: Throwable) {}
+        try { obdManager.stop() } catch (_: Throwable) {}
+        try { tpmsReceiver.unregister() } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnCallNotificationCallback(null) } catch (_: Throwable) {}
@@ -2169,7 +2257,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.9"
+                        userAgentString = "$baseUa JoyOS/1.1.10"
                     }
                 } catch (_: Throwable) {}
             }
