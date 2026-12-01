@@ -1109,6 +1109,10 @@ class MainActivity : ComponentActivity() {
                         try { pollAvrcpControllerProxy(forceRefresh = true) } catch (_: Throwable) {}
                     }, 600L)
                 }
+                // Auto-heal any paired phone previously stuck at PRIORITY_OFF (0) back to PRIORITY_ON (100)
+                if (profile == 11 || profile == 16 || profile == BluetoothProfile.A2DP || profile == BluetoothProfile.HEADSET) {
+                    healBondedPhonesPriorityOn(proxy)
+                }
                 refreshBtTelemetryFromProfiles()
             }
         }
@@ -1226,6 +1230,23 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
+    private fun healBondedPhonesPriorityOn(proxy: BluetoothProfile) {
+        try {
+            val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return
+            val getPrio = try { proxy.javaClass.getMethod("getPriority", BluetoothDevice::class.java) } catch (_: Throwable) { null }
+            val setPrio = try { proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType) } catch (_: Throwable) { null }
+            if (setPrio == null) return
+            for (dev in adapter.bondedDevices ?: emptySet()) {
+                if (isObdBluetoothName(try { dev.name } catch (_: Throwable) { null })) continue
+                val cur = try { getPrio?.invoke(proxy, dev) as? Int ?: 100 } catch (_: Throwable) { 100 }
+                if (cur <= 0) {
+                    try { setPrio.invoke(proxy, dev, 100) } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    @SuppressLint("MissingPermission")
     private fun connectBtDeviceProxy(address: String): Boolean {
         return try {
             val adapter = btAdapter ?: BluetoothAdapter.getDefaultAdapter() ?: return false
@@ -1242,7 +1263,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     try {
                         val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
-                        sp.invoke(proxy, device, 1000) // PRIORITY_AUTO_CONNECT
+                        sp.invoke(proxy, device, 100) // PRIORITY_ON (safe, never permanently disables other devices)
                     } catch (_: Throwable) {}
                     val m = proxy.javaClass.getMethod("connect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
@@ -1271,10 +1292,7 @@ class MainActivity : ComponentActivity() {
             var anyRequested = false
             for ((_, proxy) in btProfileProxies) {
                 try {
-                    try {
-                        val sp = proxy.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
-                        sp.invoke(proxy, device, 0) // PRIORITY_OFF so OEM auto-connect yields to new profile's phone
-                    } catch (_: Throwable) {}
+                    // NEVER call setPriority(device, 0) — PRIORITY_OFF permanently locks reconnection on Android 8.1!
                     val m = proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java)
                     val ok = m.invoke(proxy, device) as? Boolean ?: false
                     if (ok) anyRequested = true
