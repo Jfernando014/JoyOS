@@ -688,13 +688,24 @@ class AndroidBridge(
         }
     }
 
-    /**
-     * Launches the head unit's factory Bluetooth phone app (if installed) instead of
-     * falling back to stripped Android Settings where the Bluetooth row was removed.
-     */
-    @JavascriptInterface
-    fun openOemBluetoothApp(): Boolean {
+    private fun findOemBluetoothComponent(): ComponentName? {
         return try {
+            // 1. Check known AC8227L / WJ / ZXDZ / XYAuto / TS / SYU / QF / Jancar / Forfan BT Phone packages first
+            val knownPkgs = listOf(
+                "com.xyauto.bt", "com.xygala.bt", "com.xyauto.bluetooth", "com.ts.bt", "com.ts.bluetooth",
+                "com.autochips.bluetooth", "com.syu.bt", "com.tw.bt", "com.qf.bt", "com.qf.bluetooth",
+                "com.wj.bt", "com.wj.bluetooth", "com.zxdz.bt", "com.zx.bt", "com.goodocom.gocsdk",
+                "com.clw.bt", "com.forfan.bt", "com.jancar.bt", "com.winca.bt", "com.hc.bt", "com.hcn.bt",
+                "com.car.bt", "com.atc.bt", "com.microntek.bluetooth", "com.ts.btphone", "com.xyauto.btphone",
+                "com.autochips.btphone", "com.fyt.bt", "com.carlink.bt", "com.nwd.bt",
+                "com.szchoiceway.bt", "com.zhonghong.bluetooth", "com.zhonghong.bt", "com.yf.bt"
+            )
+            for (pkg in knownPkgs) {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch?.component != null) return launch.component
+            }
+
+            // 2. Score all installed Launcher activities (matches OEM Bluetooth / BT Phone apps on any AC8227L ROM)
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val activities = packageManager.queryIntentActivities(mainIntent, 0)
             var best: ComponentName? = null
@@ -702,34 +713,98 @@ class AndroidBridge(
             for (ri in activities) {
                 val ai = ri.activityInfo ?: continue
                 val pkg = ai.packageName ?: continue
-                if (pkg == context.packageName) continue
+                if (pkg == context.packageName || pkg == "com.android.settings") continue
                 val cls = ai.name ?: ""
-                val label = try { ri.loadLabel(packageManager)?.toString() ?: "" } catch (_: Throwable) { "" }
-                val low = "$pkg/$cls $label".lowercase(Locale.ROOT)
-                if (low.contains("btmusic") || low.contains("a2dp")) continue
+                val label = try { ri.loadLabel(packageManager)?.toString()?.trim() ?: "" } catch (_: Throwable) { "" }
+                val lowPkg = pkg.lowercase(Locale.ROOT)
+                val lowCls = cls.lowercase(Locale.ROOT)
+                val lowLbl = label.lowercase(Locale.ROOT)
+                val lowAll = "$lowPkg/$lowCls $lowLbl"
+                if (lowAll.contains("btmusic") || lowAll.contains("a2dp") || lowAll.contains("música") || lowAll.contains("musica") || lowAll.contains("music")) {
+                    continue
+                }
                 var score = 0
-                if (pkg.contains("autochips.bluetooth") || pkg.contains("ts.bt") || pkg.contains("xyauto.bt") ||
-                    pkg.contains("syu.bt") || pkg.contains("clw.bt") || pkg.contains("btphone") || pkg.contains("gocsdk")
+                if (lowPkg.endsWith(".bt") || lowPkg.contains(".bt.") || lowPkg.contains("bluetooth") ||
+                    lowPkg.contains("btphone") || lowPkg.contains("btdial") || lowPkg.contains("gocsdk") ||
+                    lowPkg.contains("handfree") || lowPkg.contains("carbt") || lowPkg.contains("ivts")
+                ) score += 12
+                if (lowCls.contains("btphone") || lowCls.contains("btdial") || lowCls.contains("btsetting") ||
+                    lowCls.contains("bluetoothactivity") || lowCls.contains("btmain") || lowCls.contains("phoneactivity")
                 ) score += 10
-                if (low.contains("bluetooth") && !low.contains("setting")) score += 6
+                if (lowLbl == "bt" || lowLbl == "bluetooth" || lowLbl == "teléfono" || lowLbl == "telefono" ||
+                    lowLbl == "bt phone" || lowLbl == "teléfono bt" || lowLbl == "telefono bt" ||
+                    lowLbl == "car bt" || lowLbl == "manos libres" || lowLbl == "handsfree" ||
+                    lowLbl == "llamada" || lowLbl == "discador" ||
+                    (lowLbl.contains("bluetooth") && !lowLbl.contains("setting") && !lowLbl.contains("ajuste"))
+                ) score += 9
                 if (score > bestScore) {
                     bestScore = score
                     best = ComponentName(pkg, cls)
                 }
             }
+            if (best != null) return best
+
+            // 3. Fallback: inspect exported activities on OEM BT packages even if hidden from CATEGORY_LAUNCHER
+            @Suppress("DEPRECATION")
+            val pkgs = packageManager.getInstalledPackages(PackageManager.GET_ACTIVITIES)
+            for (pi in pkgs) {
+                val pkg = pi.packageName ?: continue
+                if (pkg == context.packageName || pkg == "com.android.settings" || pkg == "com.android.bluetooth") continue
+                val lowPkg = pkg.lowercase(Locale.ROOT)
+                if (!(lowPkg.endsWith(".bt") || lowPkg.contains(".bt.") || lowPkg.contains("btphone") ||
+                    lowPkg.contains("bluetooth") || lowPkg.contains("gocsdk"))) continue
+                val acts = pi.activities ?: continue
+                for (ai in acts) {
+                    if (!ai.exported || !ai.enabled) continue
+                    val lowCls = (ai.name ?: "").lowercase(Locale.ROOT)
+                    if (lowCls.contains("music") || lowCls.contains("a2dp")) continue
+                    var score = 6
+                    if (lowCls.contains("main") || lowCls.contains("bt") || lowCls.contains("phone") || lowCls.contains("bluetooth")) score += 6
+                    if (score > bestScore) {
+                        bestScore = score
+                        best = ComponentName(pkg, ai.name)
+                    }
+                }
+            }
+            best
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Launches the head unit's factory Bluetooth phone app (if installed) instead of
+     * falling back to stripped Android Settings where the Bluetooth row was removed.
+     */
+    @JavascriptInterface
+    fun openOemBluetoothApp(): Boolean {
+        return try {
+            val best = findOemBluetoothComponent()
             if (best != null) {
                 val intent = Intent(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_LAUNCHER)
                     component = best
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 }
                 context.startActivity(intent)
                 true
             } else {
-                openBluetoothSettings()
+                openRawAndroidBluetoothSettings()
             }
         } catch (_: Throwable) {
-            openBluetoothSettings()
+            openRawAndroidBluetoothSettings()
+        }
+    }
+
+    private fun openRawAndroidBluetoothSettings(): Boolean {
+        return try {
+            val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Throwable) {
+            openAndroidSettings()
         }
     }
 
@@ -1935,35 +2010,66 @@ class AndroidBridge(
     }
 
     /**
-     * Opens native Bluetooth settings to pair phone or OBD2 ELM327 scanner.
+     * Opens the car's real OEM Bluetooth app first (since AC8227L strips Bluetooth from Android Settings),
+     * falling back to standard Android Bluetooth Settings only when no OEM BT app is installed.
      */
     @JavascriptInterface
     fun openBluetoothSettings(): Boolean {
-        return try {
-            val intent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        } catch (_: Throwable) {
-            openAndroidSettings()
-        }
+        return openOemBluetoothApp()
     }
 
     /**
-     * Reboots the Android head unit.
+     * Attempts to reboot the Android head unit via OEM MCU broadcasts, root `su`, or PowerManager.
+     * Returns JSON indicating whether a privileged reboot succeeded or manual RST/ignition is needed.
      */
     @JavascriptInterface
-    fun rebootDevice() {
-        try {
-            Runtime.getRuntime().exec(arrayOf("su", "-c", "reboot"))
-        } catch (_: Throwable) {
-            try {
-                Runtime.getRuntime().exec("reboot")
-            } catch (_: Throwable) {
-                Toast.makeText(context, "Reinicio requiere permisos de sistema", Toast.LENGTH_SHORT).show()
-            }
+    fun rebootDevice(): String {
+        var dispatched = false
+        // 1. Try standard Chinese AC8227L / XYAuto / TS / AutoChips MCU reboot broadcasts
+        val mcuIntents = listOf(
+            Intent("com.xyauto.broadcast.REBOOT"),
+            Intent("xyauto.intent.action.REBOOT"),
+            Intent("com.ts.MainUI.REBOOT"),
+            Intent("com.autochips.ACTION_REBOOT"),
+            Intent("com.syu.ms.REBOOT"),
+            Intent("com.forfan.REBOOT")
+        )
+        for (intent in mcuIntents) {
+            try { context.sendBroadcast(intent) } catch (_: Throwable) {}
         }
+        // 2. Try root su reboot (bounded timeout so bridge never blocks)
+        try {
+            val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "reboot"))
+            if (proc.waitFor(2, java.util.concurrent.TimeUnit.SECONDS) && proc.exitValue() == 0) dispatched = true
+            else proc.destroy()
+        } catch (_: Throwable) {}
+        if (!dispatched) {
+            try {
+                val proc = Runtime.getRuntime().exec(arrayOf("su", "-c", "svc power reboot"))
+                if (proc.waitFor(2, java.util.concurrent.TimeUnit.SECONDS) && proc.exitValue() == 0) dispatched = true
+                else proc.destroy()
+            } catch (_: Throwable) {}
+        }
+        // 3. Try PowerManager.reboot (works only on system-signed ROMs)
+        if (!dispatched) {
+            try {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                pm?.reboot("joyos_user_reboot")
+                dispatched = true
+            } catch (_: Throwable) {}
+        }
+        val msg = if (dispatched) {
+            "Reiniciando pantalla..."
+        } else {
+            "Esta tablet no tiene root: usa el botón físico RST o apaga/enciende el switch"
+        }
+        if (!dispatched) {
+            try { Toast.makeText(context, msg, Toast.LENGTH_LONG).show() } catch (_: Throwable) {}
+        }
+        return JSONObject().apply {
+            put("ok", dispatched)
+            put("message", msg)
+        }.toString()
     }
 
     /**
@@ -3106,6 +3212,7 @@ class AndroidBridge(
             }
             result.put("hardwareNodes", serialNodes)
             result.put("btMetadata", JSONObject(getBtMusicMetadata()))
+            result.put("oemBtApp", findOemBluetoothComponent()?.flattenToShortString() ?: "")
             result.put("notificationListenerEnabled", JoyMediaNotificationListener.isEnabled(context))
             result.put("audioMusicActive", audioManager?.isMusicActive == true)
 

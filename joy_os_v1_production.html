@@ -16050,7 +16050,7 @@
           { t: 'tog', l: 'Bluetooth', v: true },
           { t: 'info', l: 'Dispositivo vinculado', v: 'Sin vincular' },
           { t: 'act', l: 'Gestor Bluetooth JoyOS', b: 'Abrir', d: 'Lista de dispositivos vinculados, batería y reconexión rápida' },
-          { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre los ajustes Bluetooth nativos de la tablet' },
+          { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre la app Bluetooth de fábrica de la pantalla' },
           { t: 'tog', l: 'Reproducir al conectar', v: false, d: 'Envía Play AVRCP automático al reconectar tu teléfono' },
           { h: 'Audio & Navegación por defecto' },
           { t: 'seg', l: 'Fuente de audio al iniciar', o: ['Última', 'BT', 'Radio', 'USB'], v: 0, d: 'Fuente de sonido al encender la unidad' },
@@ -16122,6 +16122,7 @@
           { t: 'info', l: 'Dispositivos USB conectados (VID:PID)', v: 'Toca Escanear' },
           { t: 'info', l: 'Trama USB TPMS raw (hex)', v: 'Toca Escanear' },
           { t: 'info', l: 'Estado OBD2 (Vgate iCar Pro)', v: 'Toca Escanear' },
+          { t: 'info', l: 'App Bluetooth OEM detectada', v: 'Toca Escanear' },
           { t: 'info', l: 'WebView / Resolución real', v: 'Calculando...' },
           { t: 'info', l: 'Último evento AVRCP / Audio BT', v: 'Esperando stream A2DP' },
           { t: 'act', l: 'Copiar reporte de diagnóstico REA', b: 'Copiar', d: 'Genera y copia un diagnóstico técnico completo de JoyOS' },
@@ -16196,6 +16197,9 @@
           ? `${(data.obd.transport || 'bt').toUpperCase()} · ${data.obd.deviceName || 'OBD2'} (${data.obd.rpm || 0} RPM)`
           : (data.obd.lastError ? `Desconectado (${data.obd.lastError})` : `Desconectado (${data.obd.transport || 'idle'})`);
         setAjCatInfo('info_hw', 'Estado OBD2 (Vgate iCar Pro)', obdTxt);
+      }
+      if (typeof data.oemBtApp === 'string') {
+        setAjCatInfo('info_hw', 'App Bluetooth OEM detectada', data.oemBtApp || 'Ajustes Bluetooth Android (sin app OEM)');
       }
       const uaMatch = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.match(/Chrome\/([\d.]+)/) : null;
       const chromeVer = uaMatch ? uaMatch[1] : 'N/A';
@@ -16895,11 +16899,7 @@
             return;
           }
           if (x.l.includes('Emparejar Bluetooth Android') || x.l.includes('OBD2') || x.l.includes('Vincular')) {
-            if (window.AndroidBridge && typeof window.AndroidBridge.openBluetoothSettings === 'function') {
-              window.AndroidBridge.openBluetoothSettings();
-              return;
-            }
-            openBluetoothDirect();
+            openOemBluetoothDirect();
             return;
           }
           if (x.l.includes('Wi-Fi')) {
@@ -16979,9 +16979,33 @@
               onConfirm: () => {
                 b.textContent = 'Reiniciando...';
                 if (window.AndroidBridge && typeof window.AndroidBridge.rebootDevice === 'function') {
-                  window.AndroidBridge.rebootDevice();
+                  let parsed = { ok: false, message: '' };
+                  try {
+                    const raw = window.AndroidBridge.rebootDevice();
+                    if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+                      parsed = JSON.parse(raw);
+                    } else if (raw === true) {
+                      parsed = { ok: true, message: 'Reiniciando...' };
+                    }
+                  } catch (e) { }
+                  if (!parsed.ok) {
+                    b.textContent = x.b;
+                    showJoySysDialog({
+                      title: 'Reinicio físico requerido',
+                      msg: (parsed.message || 'Esta pantalla no tiene permisos root para reiniciar Android. Usa el botón físico RST o apaga el encendido.') + ' ¿Deseas reiniciar solo la interfaz JoyOS ahora?',
+                      confirmLabel: 'Reiniciar JoyOS',
+                      onConfirm: () => {
+                        if (window.AndroidBridge && typeof window.AndroidBridge.reloadUi === 'function') {
+                          window.AndroidBridge.reloadUi();
+                        } else {
+                          triggerBootCeremony(false);
+                        }
+                      }
+                    });
+                  }
                 } else {
                   triggerBootCeremony(false);
+                  setTimeout(() => { if (b) b.textContent = x.b; }, 1200);
                 }
               }
             });
