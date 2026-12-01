@@ -376,9 +376,12 @@ class ObdBleManager(
         }
     }
 
+    private var scanBackoffMs: Long = 6000L
+
     fun start(scope: CoroutineScope) {
         parentScope = scope
         if (isRunning.getAndSet(true)) return
+        scanBackoffMs = 6000L
 
         connectionJob = scope.launch(Dispatchers.IO) {
             emitState(currentState.copy(connected = false, transport = "scanning"))
@@ -391,7 +394,7 @@ class ObdBleManager(
                 val adapter = getAdapter()
                 if (adapter == null || !adapter.isEnabled) {
                     emitState(ObdState(connected = false, transport = "bt-disabled", lastError = "Bluetooth apagado"))
-                    delay(4500)
+                    delay(6000)
                     continue
                 }
 
@@ -450,7 +453,13 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                delay(5500)
+                // Back off idle BLE scan intervals (6s -> 12s -> 18s) to protect A2DP audio stability on single-radio AC8227L chips
+                if (sessionRan) {
+                    scanBackoffMs = 6000L
+                } else {
+                    scanBackoffMs = (scanBackoffMs + 6000L).coerceAtMost(18000L)
+                }
+                delay(scanBackoffMs)
             }
         }
     }
@@ -688,12 +697,13 @@ class ObdBleManager(
             }
         }
 
+        // SCAN_MODE_BALANCED prevents 2.4 GHz radio starvation of A2DP music streaming on AC8227L
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
             .build()
 
         scanner.startScan(null, settings, callback)
-        withTimeoutOrNull(4500) { instantPick.await() }
+        withTimeoutOrNull(3800) { instantPick.await() }
         try { scanner.stopScan(callback) } catch (_: Throwable) {}
 
         val ranked = candidates.values.sortedByDescending { it.score }
@@ -900,8 +910,8 @@ class ObdBleManager(
         if (!gattReady.get()) return ""
 
         val deferred = CompletableDeferred<String>()
-        pendingGattCmd = deferred
         synchronized(gattBuffer) { gattBuffer.clear() }
+        pendingGattCmd = deferred
 
         val bytes = "$cmd\r".toByteArray(Charsets.US_ASCII)
         val hasNoResp = (ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
@@ -915,8 +925,10 @@ class ObdBleManager(
             pendingGattCmd = null
             return ""
         }
-        val res = withTimeoutOrNull(1500) { deferred.await() } ?: ""
+        val res = withTimeoutOrNull(1300) { deferred.await() } ?: ""
         pendingGattCmd = null
+        // Give shared BT radio a 25ms breather so A2DP music packets never chop
+        delay(25)
         return res
     }
 
@@ -963,6 +975,7 @@ class ObdBleManager(
         var hasFuelPid = true
         var hasCtrlVoltPid = true
         var emptyCycles = 0
+        var speedMissCycles = 0
 
         // Initial check of MIL / DTC count (PID 0101)
         val initMil = parseMilAndDtcCount(sendCmd("0101"))
@@ -1054,7 +1067,7 @@ class ObdBleManager(
                 }
             }
 
-            // FAST LOOP: RPM (010C), Speed (010D), Throttle (0111)
+            // FAST LOOP (A2DP-friendly radio cadence): RPM (010C), Speed (010D), alternating Throttle (0111)
             val rpmHex = sendCmd("010C")
             val parsedRpm = parseRpm(rpmHex)
             if (parsedRpm >= 0) {
@@ -1069,11 +1082,17 @@ class ObdBleManager(
             if (parsedSpd >= 0) {
                 obdSpeed = parsedSpd
                 hasFreshSpeed = true
-            } else if (rpm == 0 && emptyCycles >= 3) {
-                obdSpeed = 0
+                speedMissCycles = 0
+            } else {
+                speedMissCycles++
+                if (speedMissCycles >= 4) {
+                    // Prevent stale 3 km/h ghost speed if 010D stops answering while idling
+                    if (rpm <= 950 && obdSpeed <= 6) obdSpeed = 0
+                    hasFreshSpeed = false
+                }
             }
 
-            if (hasThrottlePid) {
+            if (hasThrottlePid && tick % 2 == 0) {
                 val thrHex = sendCmd("0111")
                 val rawThr = parseSingleBytePid(thrHex, "4111")
                 if (rawThr >= 0) {
@@ -1083,24 +1102,27 @@ class ObdBleManager(
                 }
             }
 
-            // STAGGERED MEDIUM LOOP (1-2 extra PIDs per tick so RPM/Speed stay responsive!)
-            when (tick % 4) {
+            // STAGGERED MEDIUM/SLOW LOOP (strictly 1 extra PID per tick so A2DP Bluetooth audio stays smooth!)
+            when (tick % 8) {
                 0 -> {
                     val tempHex = sendCmd("0105")
                     val parsedTemp = parseCoolantTemp(tempHex)
                     if (parsedTemp > -90) coolantC = parsedTemp
-
+                }
+                1 -> {
                     val loadHex = sendCmd("0104")
                     val parsedLoad = parseSingleBytePid(loadHex, "4104")
                     if (parsedLoad >= 0) loadPct = ((parsedLoad * 100.0) / 255.0).toInt().coerceIn(0, 100)
                 }
-                1 -> {
+                2 -> {
                     if (hasMapPid) {
                         val mapHex = sendCmd("010B")
                         val mVal = parseSingleBytePid(mapHex, "410B")
                         if (mVal > 0) mapKpa = mVal
                         else if (isPidUnsupported(mapHex)) hasMapPid = false
                     }
+                }
+                3 -> {
                     if (hasTimingPid) {
                         val timHex = sendCmd("010E")
                         val rawTim = parseSingleBytePid(timHex, "410E")
@@ -1108,13 +1130,15 @@ class ObdBleManager(
                         else if (isPidUnsupported(timHex)) hasTimingPid = false
                     }
                 }
-                2 -> {
+                4 -> {
                     if (hasStftPid) {
                         val stftHex = sendCmd("0106")
                         val rawStft = parseSingleBytePid(stftHex, "4106")
                         if (rawStft >= 0) stftPct = ((rawStft - 128) * 100.0) / 128.0
                         else if (isPidUnsupported(stftHex)) hasStftPid = false
                     }
+                }
+                5 -> {
                     val v = parseVoltage(sendCmd("ATRV"))
                     if (v > 5.0) {
                         voltage = v
@@ -1125,20 +1149,21 @@ class ObdBleManager(
                         else if (isPidUnsupported(cvHex)) hasCtrlVoltPid = false
                     }
                 }
-                3 -> {
+                6 -> {
                     val iatHex = sendCmd("010F")
                     val iatRaw = parseSingleBytePid(iatHex, "410F")
                     if (iatRaw >= 0) {
                         intakeTempC = iatRaw - 40
                         iatK = (intakeTempC + 273.15).coerceIn(240.0, 360.0)
                     }
-                    if (hasFuelPid && tick % 12 == 3) {
+                }
+                7 -> {
+                    if (hasFuelPid && tick % 16 == 7) {
                         val fuelHex = sendCmd("012F")
                         val rawFuel = parseSingleBytePid(fuelHex, "412F")
                         if (rawFuel >= 0) fuelLevelPct = ((rawFuel * 100.0) / 255.0).toInt().coerceIn(0, 100)
                         else if (isPidUnsupported(fuelHex)) hasFuelPid = false
-                    }
-                    if (tick % 16 == 3) {
+                    } else if (tick % 16 == 15) {
                         val m01 = parseMilAndDtcCount(sendCmd("0101"))
                         if (m01 != null) {
                             milOn = m01.first
@@ -1148,9 +1173,9 @@ class ObdBleManager(
                 }
             }
 
-            // Fuel economy: Prefer physical MAF (0110), fallback to MAP (010B) + IAT (010F) Speed-Density (1.4L 8V Chevrolet Joy)
+            // Fuel economy: Prefer physical MAF (0110) only every 4 ticks, fallback to Speed-Density MAP+IAT
             var instantMafGps = -1.0
-            if (hasMafPid && tick % 2 == 0) {
+            if (hasMafPid && tick % 4 == 1) {
                 val mafHex = sendCmd("0110")
                 val m = parseTwoBytePid(mafHex, "4110")
                 if (m >= 0) {
@@ -1172,7 +1197,8 @@ class ObdBleManager(
                 }
             }
 
-            if (emptyCycles > 20 && parseVoltage(sendCmd("ATRV")) < 0) {
+            // Faster recovery if BLE/SPP freezes (~4-5s of consecutive failed ECU reads)
+            if (emptyCycles >= 8 && parseVoltage(sendCmd("ATRV")) < 0) {
                 break
             }
 
@@ -1199,7 +1225,7 @@ class ObdBleManager(
                 )
             )
             tick++
-            delay(220)
+            delay(340)
         }
     }
 

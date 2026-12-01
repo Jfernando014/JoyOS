@@ -20711,14 +20711,14 @@
       const sp = Number(speedKmh) || 0;
       const rp = Number(rpm) || 0;
       let candidate = 'N';
-      if (sp > 2 && rp >= 1050) {
+      if (sp >= 5 && rp >= 1050) {
         const ratio = rp / sp;
         if (ratio >= 102) candidate = 1;
         else if (ratio >= 63) candidate = 2;
         else if (ratio >= 45) candidate = 3;
         else if (ratio >= 35) candidate = 4;
         else candidate = 5;
-      } else if (sp > 2 && rp >= 550 && sp < 14) {
+      } else if (sp >= 5 && rp >= 950 && sp < 14) {
         candidate = 1;
       }
       if (candidate === state.gear) {
@@ -20726,7 +20726,7 @@
         state._gearPendingCount = 0;
         return state.gear;
       }
-      if (candidate === 'N' && sp <= 2) {
+      if (candidate === 'N' && sp <= 4) {
         state._gearPending = 'N';
         state._gearPendingCount = 0;
         state.gear = 'N';
@@ -22538,12 +22538,16 @@
         }
       }
 
-      // Strict speed authority: OBD2 ECU speed (010D) wins when connected — GPS 0 km/h NEVER overwrites OBD2!
+      // Strict speed authority: OBD2 ECU speed (010D) wins when connected — GPS 0 km/h NEVER overwrites fresh OBD2!
       if (typeof data.obdSpeed === 'number' && !isNaN(data.obdSpeed) && data.obdSpeed >= 0) {
         state.obdSpeed = Math.round(data.obdSpeed);
-        if (state.obdConnected && (data.obdFreshSpeed !== false || state.obdSpeed > 0 || state.obdFreshSpeedAt > 0)) {
-          state.obdFreshSpeedAt = nowTs;
-          state.speed = state.obdSpeed;
+        if (state.obdConnected) {
+          if (data.obdFreshSpeed !== false) {
+            state.obdFreshSpeedAt = nowTs;
+            state.speed = state.obdSpeed;
+          } else if (state.obdSpeed === 0) {
+            state.speed = 0;
+          }
         }
       }
       if (typeof data.speed === 'number' && !isNaN(data.speed)) {
@@ -22596,7 +22600,7 @@
       if (state.obdConnected) {
         computeJoyManualGear(state.rpm, state.speed);
       } else {
-        state.gear = state.speed <= 2 ? 'N' : Math.min(5, Math.max(1, Math.ceil(state.speed / 32)));
+        state.gear = state.speed <= 4 ? 'N' : Math.min(5, Math.max(1, Math.ceil(state.speed / 32)));
       }
       updateJoyPerfTracker(state.speed, state.rpm);
 
