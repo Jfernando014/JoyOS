@@ -85,6 +85,8 @@ class OemBluetoothRouter(
     private var clwBinder: IBinder? = null
     private var clwBound: Boolean = false
     private var clwWasPlaying: Boolean? = null
+    @Volatile
+    private var clwPollInFlight: Boolean = false
 
     // Optional HCN android.sourceservice.SourceInfo reflection state
     private var hcnSourceInfo: Any? = null
@@ -109,7 +111,8 @@ class OemBluetoothRouter(
         override fun run() {
             checkForegroundSourceReset()
             pollClwBinder()
-            mainHandler.postDelayed(this, 2500L)
+            mainHandler.removeCallbacks(this)
+            mainHandler.postDelayed(this, 3500L)
         }
     }
 
@@ -117,7 +120,7 @@ class OemBluetoothRouter(
         bindClwIfPresent()
         initHcnSourceInfoIfPresent()
         mainHandler.removeCallbacks(periodicCheck)
-        mainHandler.postDelayed(periodicCheck, 2500L)
+        mainHandler.postDelayed(periodicCheck, 3500L)
     }
 
     fun refreshNow() {
@@ -201,6 +204,10 @@ class OemBluetoothRouter(
         if (topPkg != null) {
             val lowTop = topPkg.lowercase(Locale.ROOT)
             if (CAMERA_OR_CALL_HINTS.any { lowTop.contains(it) }) {
+                return false
+            }
+            // Never hijack foreground when the user explicitly left JoyOS (e.g., Settings or another app)
+            if (!manualTrigger && topPkg != appCtx.packageName) {
                 return false
             }
         }
@@ -354,7 +361,8 @@ class OemBluetoothRouter(
 
     private fun pollClwBinder() {
         val b = clwBinder ?: return
-        if (!b.isBinderAlive) return
+        if (!b.isBinderAlive || clwPollInFlight) return
+        clwPollInFlight = true
         Thread {
             try {
                 val a2dpOn = transactBool(b, TX_IS_A2DP)
@@ -383,7 +391,10 @@ class OemBluetoothRouter(
                         }
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) {
+            } finally {
+                clwPollInFlight = false
+            }
         }.start()
     }
 
