@@ -2257,7 +2257,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.9"
+                        userAgentString = "$baseUa JoyOS/1.1.10"
                     }
                 } catch (_: Throwable) {}
             }
