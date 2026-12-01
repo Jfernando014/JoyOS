@@ -1619,6 +1619,54 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    "com.autochips.backcar.action.START",
+                    "android.intent.action.BACKCAR_START" -> {
+                        runOnUiThread {
+                            try {
+                                webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged(true);", null)
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                    "com.autochips.backcar.action.STOP",
+                    "android.intent.action.BACKCAR_STOP" -> {
+                        runOnUiThread {
+                            try {
+                                webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged(false);", null)
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                    "com.xyauto.broadcast.backcar",
+                    "com.ts.MainUI.BACKCAR",
+                    "com.fyt.backcar",
+                    "com.autochips.backcar.action.STATE" -> {
+                        val extras = intent.extras
+                        var isRev: Boolean? = null
+                        if (extras != null) {
+                            for (k in listOf("state", "status", "backcar", "reverse", "is_backcar", "back")) {
+                                if (!extras.containsKey(k)) continue
+                                @Suppress("DEPRECATION")
+                                val v = extras.get(k)
+                                isRev = when (v) {
+                                    is Boolean -> v
+                                    is Number -> v.toInt() != 0
+                                    is String -> {
+                                        val low = v.trim().lowercase(Locale.ROOT)
+                                        low == "1" || low == "true" || low == "on" || low == "start" || low == "reverse"
+                                    }
+                                    else -> null
+                                }
+                                if (isRev != null) break
+                            }
+                        }
+                        if (isRev != null) {
+                            val flag = isRev
+                            runOnUiThread {
+                                try {
+                                    webView.evaluateJavascript("if (typeof window.onReverseGearChanged === 'function') window.onReverseGearChanged($flag);", null)
+                                } catch (_: Throwable) {}
+                            }
+                        }
+                    }
                 }
             } catch (e: Throwable) {
                 Log.w("JoyOS", "Connectivity/call broadcast error: ${e.message}")
@@ -1649,6 +1697,14 @@ class MainActivity : ComponentActivity() {
                 addAction("com.xyauto.broadcast.volume.change")
                 addAction("com.ts.MainUI.volume")
                 addAction("com.autochips.volume")
+                addAction("com.autochips.backcar.action.START")
+                addAction("com.autochips.backcar.action.STOP")
+                addAction("com.autochips.backcar.action.STATE")
+                addAction("android.intent.action.BACKCAR_START")
+                addAction("android.intent.action.BACKCAR_STOP")
+                addAction("com.xyauto.broadcast.backcar")
+                addAction("com.ts.MainUI.BACKCAR")
+                addAction("com.fyt.backcar")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(connectivityCallReceiver, filter, Context.RECEIVER_EXPORTED)
