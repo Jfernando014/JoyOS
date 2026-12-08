@@ -66,6 +66,7 @@ data class ObdState(
 class ObdBleManager(
     private val context: Context,
     private val onPrepareAutoPin: ((address: String, pin: String) -> Unit)? = null,
+    private val isA2dpAudioActive: () -> Boolean = { false },
     private val onTelemetry: (ObdState) -> Unit
 ) {
     companion object {
@@ -238,6 +239,8 @@ class ObdBleManager(
     private var connectionJob: Job? = null
     private val isRunning = AtomicBoolean(false)
     private val scanPaused = AtomicBoolean(false)
+    @Volatile
+    private var pausedUntilMs: Long = 0L
     private var parentScope: CoroutineScope? = null
 
     private var sppSocket: BluetoothSocket? = null
@@ -326,6 +329,27 @@ class ObdBleManager(
         scanPaused.set(paused)
     }
 
+    /**
+     * Immediately releases BLE GATT and SPP handles and keeps OBD2 radio silent for [durationMs]
+     * so A2DP Sink recovery or full Bluetooth chip reset runs with zero 2.4 GHz radio contention.
+     */
+    fun suspendForBtRecovery(durationMs: Long) {
+        pausedUntilMs = System.currentTimeMillis() + durationMs.coerceIn(2000L, 45_000L)
+        closeSpp()
+        closeGatt()
+        emitState(
+            currentState.copy(
+                connected = false,
+                transport = "bt-recovering",
+                lastError = "OBD2 en pausa temporal durante recuperación Bluetooth"
+            )
+        )
+    }
+
+    private fun isAudioStreaming(): Boolean {
+        return try { isA2dpAudioActive() } catch (_: Throwable) { false }
+    }
+
     fun connectToTarget(address: String, name: String, transportHint: String, pin: String) {
         val cleanMac = address.trim().uppercase(Locale.US)
         val cleanPin = pin.trim().ifEmpty { "1234" }
@@ -376,17 +400,26 @@ class ObdBleManager(
         }
     }
 
-    private var scanBackoffMs: Long = 6000L
+    private var scanBackoffMs: Long = 10_000L
+    private var directBleMisses: Int = 0
+    private var coldStartSettled: Boolean = false
 
     fun start(scope: CoroutineScope) {
         parentScope = scope
         if (isRunning.getAndSet(true)) return
-        scanBackoffMs = 6000L
+        scanBackoffMs = 10_000L
+        directBleMisses = 0
 
         connectionJob = scope.launch(Dispatchers.IO) {
             emitState(currentState.copy(connected = false, transport = "scanning"))
+            // Let phone HFP + A2DP Sink handshake finish cleanly on MT6625L before BLE OBD2 joins
+            if (!coldStartSettled) {
+                coldStartSettled = true
+                delay(6000L)
+            }
             while (isActive && isRunning.get()) {
-                if (scanPaused.get()) {
+                val nowMs = System.currentTimeMillis()
+                if (scanPaused.get() || nowMs < pausedUntilMs) {
                     delay(800)
                     continue
                 }
@@ -401,19 +434,19 @@ class ObdBleManager(
                 val savedMac = getSavedMac()
                 val savedMode = getSavedTransport()
                 val savedPin = getSavedPin()
+                val savedName = getSavedName()
+                val preferBleOnly = savedMac.isNotEmpty() && (savedMode == "ble" || (savedMode == "auto" && isLikelyBleObdName(savedName)))
                 var sessionRan = false
 
                 if (savedMac.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(savedMac)) {
                     val targetDev = try { adapter.getRemoteDevice(savedMac) } catch (_: Throwable) { null }
                     if (targetDev != null) {
-                        val targetName = getSavedName().ifBlank {
+                        val targetName = savedName.ifBlank {
                             try { targetDev.name ?: savedMac } catch (_: Throwable) { savedMac }
                         }
-                        if (savedMode == "ble" || (savedMode == "auto" && isLikelyBleObdName(targetName))) {
+                        if (preferBleOnly) {
                             sessionRan = connectAndRunBleGatt(targetDev, targetName)
-                            if (!sessionRan && savedMode == "auto") {
-                                sessionRan = runClassicSppSession(adapter, targetDev, savedPin, allowBonding = true)
-                            }
+                            if (sessionRan) directBleMisses = 0 else directBleMisses++
                         } else {
                             sessionRan = runClassicSppSession(adapter, targetDev, savedPin, allowBonding = true)
                             if (!sessionRan && savedMode != "classic") {
@@ -424,11 +457,14 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                if (scanPaused.get()) continue
+                if (scanPaused.get() || System.currentTimeMillis() < pausedUntilMs) continue
 
-                if (!sessionRan) {
+                // Avoid aggressive BLE scans on every cycle when a direct BLE target is saved
+                val shouldRunBleScan = !sessionRan && (!preferBleOnly || directBleMisses >= 2)
+                if (shouldRunBleScan) {
                     try {
                         sessionRan = runBleGattScanAndSession(adapter, savedMac)
+                        if (sessionRan) directBleMisses = 0
                     } catch (_: SecurityException) {
                         emitState(ObdState(connected = false, transport = "no-permission", lastError = "Permiso Bluetooth/Ubicación requerido"))
                     } catch (e: Throwable) {
@@ -437,9 +473,10 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                if (scanPaused.get()) continue
+                if (scanPaused.get() || System.currentTimeMillis() < pausedUntilMs) continue
 
-                if (!sessionRan) {
+                // Never run Classic BR/EDR SPP paging storms when user's Vgate is configured for BLE!
+                if (!sessionRan && !preferBleOnly) {
                     try {
                         val obdDevice = findPairedObdDevice(adapter)
                         if (obdDevice != null) {
@@ -453,11 +490,14 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                // Back off idle BLE scan intervals (6s -> 12s -> 18s) to protect A2DP audio stability on single-radio AC8227L chips
+                // Relaxed A2DP-protective backoff so single-radio MT6625L never starves music streaming
+                val audioBusy = isAudioStreaming()
+                val baseBackoff = if (audioBusy) 15_000L else 10_000L
+                val maxBackoff = if (audioBusy) 45_000L else 30_000L
                 if (sessionRan) {
-                    scanBackoffMs = 6000L
+                    scanBackoffMs = baseBackoff
                 } else {
-                    scanBackoffMs = (scanBackoffMs + 6000L).coerceAtMost(18000L)
+                    scanBackoffMs = (scanBackoffMs + baseBackoff).coerceAtMost(maxBackoff)
                 }
                 delay(scanBackoffMs)
             }
@@ -697,13 +737,15 @@ class ObdBleManager(
             }
         }
 
-        // SCAN_MODE_BALANCED prevents 2.4 GHz radio starvation of A2DP music streaming on AC8227L
+        // Use SCAN_MODE_LOW_POWER (10% duty) while A2DP music is active to prevent MT6625L audio dropouts
+        val audioBusy = isAudioStreaming()
+        val scanMode = if (audioBusy) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED
         val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
+            .setScanMode(scanMode)
             .build()
 
         scanner.startScan(null, settings, callback)
-        withTimeoutOrNull(3800) { instantPick.await() }
+        withTimeoutOrNull(if (audioBusy) 2800 else 3800) { instantPick.await() }
         try { scanner.stopScan(callback) } catch (_: Throwable) {}
 
         val ranked = candidates.values.sortedByDescending { it.score }
@@ -814,7 +856,11 @@ class ObdBleManager(
                 }
 
                 if (ready && gattWriteChar != null) {
-                    delay(180)
+                    // Request LOW_POWER BLE interval (100-125ms) so MT6625L radio prioritizes A2DP music packets
+                    try {
+                        gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER)
+                    } catch (_: Throwable) {}
+                    delay(260)
                     initializeAndPollElm327(devName, "ble-gatt") { cmd ->
                         sendGattCommand(gatt, cmd)
                     }
@@ -927,8 +973,8 @@ class ObdBleManager(
         }
         val res = withTimeoutOrNull(1300) { deferred.await() } ?: ""
         pendingGattCmd = null
-        // Give shared BT radio a 25ms breather so A2DP music packets never chop
-        delay(25)
+        // Give shared MT6625L radio extra breather when A2DP music is streaming so audio never stutters
+        delay(if (isAudioStreaming()) 55L else 30L)
         return res
     }
 
@@ -941,15 +987,17 @@ class ObdBleManager(
         transport: String,
         sendCmd: suspend (String) -> String
     ) {
+        val initGap = if (isAudioStreaming()) 130L else 60L
         sendCmd("ATZ")
-        delay(320)
-        sendCmd("ATE0")
-        sendCmd("ATL0")
-        sendCmd("ATS0")
-        sendCmd("ATST32")
-        sendCmd("ATSP0")
+        delay(380)
+        sendCmd("ATE0"); delay(initGap)
+        sendCmd("ATL0"); delay(initGap)
+        sendCmd("ATS0"); delay(initGap)
+        sendCmd("ATST32"); delay(initGap)
+        sendCmd("ATSP0"); delay(initGap)
 
         var voltage = parseVoltage(sendCmd("ATRV"))
+        delay(initGap)
         var rpm = 0
         var coolantC = -99
         var obdSpeed = 0
@@ -1008,7 +1056,7 @@ class ObdBleManager(
         )
 
         var tick = 0
-        while (isRunning.get() && (transport != "ble-gatt" || gattReady.get())) {
+        while (isRunning.get() && System.currentTimeMillis() >= pausedUntilMs && (transport != "ble-gatt" || gattReady.get())) {
             // Process on-demand Check Engine DTC scan/clear requests cleanly on the same ELM327 channel
             val scanReq = pendingDtcScanReq
             if (scanReq != null) {
@@ -1092,7 +1140,8 @@ class ObdBleManager(
                 }
             }
 
-            if (hasThrottlePid && tick % 2 == 0) {
+            val audioBusy = isAudioStreaming()
+            if (hasThrottlePid && tick % (if (audioBusy) 4 else 2) == 0) {
                 val thrHex = sendCmd("0111")
                 val rawThr = parseSingleBytePid(thrHex, "4111")
                 if (rawThr >= 0) {
@@ -1102,8 +1151,10 @@ class ObdBleManager(
                 }
             }
 
-            // STAGGERED MEDIUM/SLOW LOOP (strictly 1 extra PID per tick so A2DP Bluetooth audio stays smooth!)
-            when (tick % 8) {
+            // STAGGERED MEDIUM/SLOW LOOP (halved cadence while A2DP music plays to keep radio clean)
+            val runSlowPid = !audioBusy || (tick % 2 == 0)
+            val slowSlot = if (audioBusy) ((tick / 2) % 8) else (tick % 8)
+            if (runSlowPid) when (slowSlot) {
                 0 -> {
                     val tempHex = sendCmd("0105")
                     val parsedTemp = parseCoolantTemp(tempHex)
@@ -1225,7 +1276,11 @@ class ObdBleManager(
                 )
             )
             tick++
-            delay(340)
+            if (audioBusy) {
+                delay(640)
+            } else {
+                delay(340)
+            }
         }
     }
 

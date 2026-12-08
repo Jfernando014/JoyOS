@@ -266,7 +266,8 @@ class MainActivity : ComponentActivity() {
 
         obdManager = ObdBleManager(
             context = this,
-            onPrepareAutoPin = { addr, pin -> armAutoPinForAddress(addr, pin) }
+            onPrepareAutoPin = { addr, pin -> armAutoPinForAddress(addr, pin) },
+            isA2dpAudioActive = { isA2dpSinkStreamingNow() }
         ) { obd ->
             try {
                 if (!gpsManager.currentGpsData.hasFix && obd.connected && obd.speedKmh > 0) {
@@ -1075,6 +1076,28 @@ class MainActivity : ComponentActivity() {
                 if ((m.invoke(dev, BluetoothDevice.TRANSPORT_BREDR) as? Boolean) == true) return true
             } catch (_: Throwable) {}
             dev.createBond()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun isA2dpSinkStreamingNow(): Boolean {
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am?.isMusicActive == true) return true
+            val a2dpSink = btProfileProxies[11]
+            if (a2dpSink != null) {
+                val devs = try { a2dpSink.connectedDevices } catch (_: Throwable) { emptyList() }
+                for (d in devs) {
+                    if (isObdBluetoothDevice(try { d.name } catch (_: Throwable) { null }, d.address)) continue
+                    val playing = try {
+                        (a2dpSink.javaClass.getMethod("isA2dpPlaying", BluetoothDevice::class.java).invoke(a2dpSink, d) as? Boolean) == true
+                    } catch (_: Throwable) { false }
+                    if (playing) return true
+                }
+            }
+            false
         } catch (_: Throwable) {
             false
         }
