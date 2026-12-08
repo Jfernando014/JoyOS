@@ -937,8 +937,8 @@ class AndroidBridge(
                     if (!si.exported) continue
                     val lowName = si.name.lowercase(Locale.ROOT)
                     if (lowPkg.contains("bt") || lowPkg.contains("bluetooth") || lowPkg.contains("goc") ||
-                        lowName.contains("bt") || lowName.contains("a2dp") || lowName.contains("avrcp") ||
-                        lowName.contains("mcu") || lowName.contains("goc") || lowName.contains("main")
+                        lowName.contains("a2dp") || lowName.contains("avrcp") || lowName.contains("btmusic") ||
+                        lowName.contains("goc")
                     ) {
                         addIfNew(pkg, si.name)
                     }
@@ -1009,11 +1009,6 @@ class AndroidBridge(
                                 proxy.javaClass.getMethod("setAudioFocusState", Int::class.javaPrimitiveType)
                                     .invoke(proxy, AudioManager.AUDIOFOCUS_GAIN)
                             } catch (_: Throwable) {}
-                            for (dev in proxy.connectedDevices) {
-                                try {
-                                    proxy.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(proxy, dev)
-                                } catch (_: Throwable) {}
-                            }
                         } catch (_: Throwable) {
                         } finally {
                             try { bluetoothAdapter?.closeProfileProxy(profile, proxy) } catch (_: Throwable) {}

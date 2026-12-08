@@ -1095,6 +1095,16 @@ class MainActivity : ComponentActivity() {
             low.contains("veepeak") || low.contains("konnwei") || low.contains("carista")
     }
 
+    private fun isObdBluetoothDevice(name: String?, address: String? = null): Boolean {
+        if (isObdBluetoothName(name)) return true
+        val cleanAddr = address?.trim()?.uppercase(Locale.US) ?: ""
+        if (cleanAddr.isNotEmpty() && ::obdManager.isInitialized) {
+            val savedMac = try { obdManager.getSavedMac().uppercase(Locale.US) } catch (_: Throwable) { "" }
+            if (savedMac.isNotEmpty() && cleanAddr == savedMac) return true
+        }
+        return false
+    }
+
     private val btProfileListener = object : BluetoothProfile.ServiceListener {
         @SuppressLint("MissingPermission")
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
@@ -1102,11 +1112,6 @@ class MainActivity : ComponentActivity() {
                 btProfileProxies[profile] = proxy
                 if (profile == 11) {
                     focusA2dpSinkProxy()
-                    try {
-                        if (proxy.connectedDevices.isNotEmpty()) {
-                            bridge.activateBtAudioSink()
-                        }
-                    } catch (_: Throwable) {}
                 } else if (profile == 12) {
                     mediaPollHandler.postDelayed({
                         try { pollAvrcpControllerProxy(forceRefresh = true) } catch (_: Throwable) {}
@@ -1172,8 +1177,7 @@ class MainActivity : ComponentActivity() {
                 if (connected.isNotEmpty()) {
                     val dev = connected.first()
                     val devName = try { dev.name ?: "" } catch (_: Throwable) { "" }
-                    val low = devName.lowercase(Locale.ROOT)
-                    val isObd = low.contains("obd") || low.contains("elm327") || low.contains("vgate") || low.contains("vlinker") || low.contains("veepeak") || low.contains("konnwei") || low.contains("carista")
+                    val isObd = isObdBluetoothDevice(devName, dev.address)
                     if (profileId == BluetoothProfile.A2DP || profileId == 11) a2dpOk = true
                     if (profileId == BluetoothProfile.HEADSET || profileId == 16) hfpOk = true
                     if (!isObd && activeAddr.isEmpty()) {
@@ -1465,8 +1469,7 @@ class MainActivity : ComponentActivity() {
                         val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                         val addr = dev?.address ?: ""
                         val name = try { dev?.name ?: "" } catch (_: Throwable) { "" }
-                        val low = name.lowercase(Locale.ROOT)
-                        val isObd = low.contains("obd") || low.contains("elm327") || low.contains("vgate") || low.contains("vlinker") || low.contains("veepeak") || low.contains("konnwei") || low.contains("carista")
+                        val isObd = isObdBluetoothDevice(name, addr)
                         if (!isObd) {
                             bridge.updateBluetoothTelemetry(
                                 battery = lastKnownPhoneBattery,
@@ -1475,21 +1478,21 @@ class MainActivity : ComponentActivity() {
                                 deviceAddress = addr.ifEmpty { null }
                             )
                             oemBtRouter.onPhoneA2dpConnected(autoRouteEnabled = true)
+                            refreshBtTelemetryFromProfiles()
                         }
-                        refreshBtTelemetryFromProfiles()
                     }
                     BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                         @Suppress("DEPRECATION")
                         val dev = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                        val addr = dev?.address ?: ""
                         val name = try { dev?.name ?: "" } catch (_: Throwable) { "" }
-                        val low = name.lowercase(Locale.ROOT)
-                        val isObd = low.contains("obd") || low.contains("elm327") || low.contains("vgate") || low.contains("vlinker") || low.contains("veepeak") || low.contains("konnwei") || low.contains("carista")
+                        val isObd = isObdBluetoothDevice(name, addr)
                         if (!isObd) {
                             lastKnownPhoneBattery = -1
                             lastKnownPhoneSignal = -1
                             bridge.updateBluetoothTelemetry(battery = -1, signal = -1, a2dp = false, hfp = false, forceClear = true)
+                            refreshBtTelemetryFromProfiles()
                         }
-                        refreshBtTelemetryFromProfiles()
                     }
                     "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED" -> {
                         val level = intent.getIntExtra("android.bluetooth.device.extra.BATTERY_LEVEL", -1)
