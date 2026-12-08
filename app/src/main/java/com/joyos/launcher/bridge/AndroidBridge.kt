@@ -102,6 +102,8 @@ class AndroidBridge(
     private val onScanObdDtcsAsync: (() -> Unit)? = null,
     private val onClearObdDtcsAsync: (() -> Unit)? = null,
     private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
+    private val onResetBluetoothStack: (() -> String)? = null,
+    private val onRecoverBtAudio: (() -> String)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
     private val onDialCallAction: ((String) -> Boolean)? = null
@@ -685,6 +687,39 @@ class AndroidBridge(
             onPairBluetoothDevice?.invoke(address, pin) == true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /**
+     * Full Bluetooth stack power-cycle (pauses OBD2, turns MT6625L BT off/on, re-binds A2DP/HFP,
+     * and reconnects the active phone) to recover from silent/frozen A2DP without rebooting the car.
+     */
+    @JavascriptInterface
+    fun resetBluetoothStack(): String {
+        return try {
+            onResetBluetoothStack?.invoke()
+                ?: "{\"ok\":false,\"message\":\"Reinicio Bluetooth no disponible\"}"
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("message", e.message ?: "Error al reiniciar Bluetooth")
+            }.toString()
+        }
+    }
+
+    /**
+     * Fast soft A2DP Sink audio route recovery (~2s) that pauses OBD2 briefly and bounces A2DP audio focus.
+     */
+    @JavascriptInterface
+    fun recoverBtAudioRoute(): String {
+        return try {
+            onRecoverBtAudio?.invoke()
+                ?: "{\"ok\":false,\"message\":\"Recuperación de audio BT no disponible\"}"
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("message", e.message ?: "Error al recuperar audio BT")
+            }.toString()
         }
     }
 
@@ -2014,20 +2049,71 @@ class AndroidBridge(
     }
 
     /**
+     * Opens the head unit's factory Vehicle / Car Settings app (where AC8227L/WJ exposes OEM MCU Reboot).
+     */
+    @JavascriptInterface
+    fun openCarVehicleSettings(): Boolean {
+        return try {
+            val knownCarPkgs = listOf(
+                "com.xyauto.carsetting", "com.xygala.carsetting", "com.ts.carsetting",
+                "com.autochips.carsetting", "com.qf.carsetting", "com.wj.carsetting",
+                "com.syu.carset", "com.tw.carsetting", "com.forfan.carsetting",
+                "com.jancar.carsetting", "com.atc.carsetting", "com.zxdz.carsetting"
+            )
+            for (pkg in knownCarPkgs) {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launch)
+                    return true
+                }
+            }
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val activities = packageManager.queryIntentActivities(mainIntent, 0)
+            for (ri in activities) {
+                val ai = ri.activityInfo ?: continue
+                val pkg = ai.packageName ?: continue
+                if (pkg == context.packageName || pkg == "com.android.settings") continue
+                val label = try { ri.loadLabel(packageManager)?.toString()?.lowercase(Locale.ROOT) ?: "" } catch (_: Throwable) { "" }
+                val low = "${pkg.lowercase(Locale.ROOT)}/${(ai.name ?: "").lowercase(Locale.ROOT)} $label"
+                if (low.contains("carsetting") || low.contains("carset") || low.contains("vehículo") ||
+                    low.contains("vehiculo") || low.contains("ajustes del coche") || low.contains("car settings")
+                ) {
+                    val intent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                        component = ComponentName(pkg, ai.name)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                    return true
+                }
+            }
+            openAndroidSettings()
+        } catch (_: Throwable) {
+            openAndroidSettings()
+        }
+    }
+
+    /**
      * Attempts to reboot the Android head unit via OEM MCU broadcasts, root `su`, or PowerManager.
      * Returns JSON indicating whether a privileged reboot succeeded or manual RST/ignition is needed.
      */
     @JavascriptInterface
     fun rebootDevice(): String {
         var dispatched = false
-        // 1. Try standard Chinese AC8227L / XYAuto / TS / AutoChips MCU reboot broadcasts
+        // 1. Try standard Chinese AC8227L / XYAuto / TS / AutoChips / WJ MCU reboot broadcasts
         val mcuIntents = listOf(
             Intent("com.xyauto.broadcast.REBOOT"),
+            Intent("com.xyauto.broadcast.SYSTEM_REBOOT"),
             Intent("xyauto.intent.action.REBOOT"),
             Intent("com.ts.MainUI.REBOOT"),
             Intent("com.autochips.ACTION_REBOOT"),
             Intent("com.syu.ms.REBOOT"),
-            Intent("com.forfan.REBOOT")
+            Intent("com.forfan.REBOOT"),
+            Intent("com.tw.action.REBOOT"),
+            Intent("com.qf.action.REBOOT"),
+            Intent("com.atc.action.REBOOT"),
+            Intent("com.winca.action.REBOOT")
         )
         for (intent in mcuIntents) {
             try { context.sendBroadcast(intent) } catch (_: Throwable) {}

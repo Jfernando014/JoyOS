@@ -232,6 +232,8 @@ class MainActivity : ComponentActivity() {
                 }
             },
             onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
+            onResetBluetoothStack = { resetBluetoothStackFromUi() },
+            onRecoverBtAudio = { recoverBtAudioRouteFromUi() },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
             onDialCallAction = { number -> dialBtHfpCall(number) }
@@ -1427,6 +1429,251 @@ class MainActivity : ComponentActivity() {
             put("ok", true)
             put("address", cleanTarget)
             put("message", "Cambiando conexión Bluetooth al teléfono del perfil...")
+        }.toString()
+    }
+
+    @Volatile
+    private var btResetInProgress: Boolean = false
+
+    private fun emitBtResetProgress(stage: String, message: String, done: Boolean, ok: Boolean = true) {
+        val payload = JSONObject().apply {
+            put("stage", stage)
+            put("message", message)
+            put("done", done)
+            put("ok", ok)
+        }
+        runOnUiThread {
+            try {
+                webView.evaluateJavascript(
+                    "if (typeof window.onBtResetProgress === 'function') window.onBtResetProgress($payload);",
+                    null
+                )
+            } catch (_: Throwable) {}
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun findTargetPhoneForReconnect(adapter: BluetoothAdapter): String {
+        // 1. Currently connected non-OBD phone from live profile proxies
+        for ((profileId, proxy) in btProfileProxies) {
+            if (profileId != 11 && profileId != 16 && profileId != BluetoothProfile.A2DP && profileId != BluetoothProfile.HEADSET) continue
+            val list = try { proxy.connectedDevices } catch (_: Throwable) { emptyList() }
+            for (dev in list) {
+                val addr = dev.address?.uppercase(Locale.US) ?: continue
+                if (!isObdBluetoothDevice(try { dev.name } catch (_: Throwable) { null }, addr)) {
+                    return addr
+                }
+            }
+        }
+        // 2. Active bonded device via hidden isConnected()
+        try {
+            for (dev in adapter.bondedDevices ?: emptySet()) {
+                val addr = dev.address?.uppercase(Locale.US) ?: continue
+                if (isObdBluetoothDevice(try { dev.name } catch (_: Throwable) { null }, addr)) continue
+                val isConn = try { (dev.javaClass.getMethod("isConnected").invoke(dev) as? Boolean) == true } catch (_: Throwable) { false }
+                if (isConn) return addr
+            }
+        } catch (_: Throwable) {}
+        // 3. First saved profile phone or first bonded non-OBD phone
+        try {
+            val prefs = getSharedPreferences("joyos_profile_bt_prefs", Context.MODE_PRIVATE)
+            for ((k, v) in prefs.all) {
+                if (k.startsWith("addr_") && v is String && BluetoothAdapter.checkBluetoothAddress(v.trim().uppercase(Locale.US))) {
+                    return v.trim().uppercase(Locale.US)
+                }
+            }
+        } catch (_: Throwable) {}
+        return try {
+            (adapter.bondedDevices ?: emptySet())
+                .firstOrNull { !isObdBluetoothDevice(try { it.name } catch (_: Throwable) { null }, it.address) }
+                ?.address?.uppercase(Locale.US) ?: ""
+        } catch (_: Throwable) { "" }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun recoverBtAudioRouteFromUi(): String {
+        if (btResetInProgress) {
+            return JSONObject().put("ok", false).put("message", "Recuperación Bluetooth ya en curso...").toString()
+        }
+        val adapter = btAdapter ?: (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            ?: BluetoothAdapter.getDefaultAdapter()
+        if (adapter == null) {
+            return JSONObject().put("ok", false).put("message", "Adaptador Bluetooth no disponible").toString()
+        }
+        btAdapter = adapter
+        btResetInProgress = true
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                emitBtResetProgress("pause_obd", "Pausando OBD2 y limpiando canal de audio A2DP...", false)
+                try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
+                try { obdManager.suspendForBtRecovery(8000L) } catch (_: Throwable) {}
+
+                val targetMac = findTargetPhoneForReconnect(adapter)
+                try {
+                    val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    am?.let {
+                        @Suppress("DEPRECATION")
+                        it.abandonAudioFocus(null)
+                        @Suppress("DEPRECATION")
+                        it.setStreamMute(AudioManager.STREAM_MUSIC, false)
+                        it.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                        if (it.mode != AudioManager.MODE_NORMAL) it.mode = AudioManager.MODE_NORMAL
+                    }
+                } catch (_: Throwable) {}
+
+                val a2dpSink = btProfileProxies[11]
+                if (a2dpSink != null && targetMac.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(targetMac)) {
+                    try {
+                        val dev = adapter.getRemoteDevice(targetMac)
+                        a2dpSink.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(a2dpSink, dev)
+                        delay(950)
+                        try {
+                            a2dpSink.javaClass.getMethod("setPriority", BluetoothDevice::class.java, Int::class.javaPrimitiveType)
+                                .invoke(a2dpSink, dev, 100)
+                        } catch (_: Throwable) {}
+                        a2dpSink.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(a2dpSink, dev)
+                        delay(700)
+                    } catch (_: Throwable) {}
+                }
+
+                focusA2dpSinkProxy()
+                bridge.activateBtAudioSink()
+                runOnUiThread {
+                    try { oemBtRouter.ensureBtAudioRouted(manualTrigger = true) } catch (_: Throwable) {}
+                }
+                delay(400)
+                refreshBtTelemetryFromProfiles()
+                emitBtResetProgress("done", "Canal de audio A2DP recuperado", true, true)
+            } catch (e: Throwable) {
+                emitBtResetProgress("error", e.message ?: "Error al recuperar audio BT", true, false)
+            } finally {
+                btResetInProgress = false
+            }
+        }
+        return JSONObject().apply {
+            put("ok", true)
+            put("message", "Reparando canal de audio Bluetooth A2DP...")
+        }.toString()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resetBluetoothStackFromUi(): String {
+        if (btResetInProgress) {
+            return JSONObject().put("ok", false).put("message", "Reinicio Bluetooth ya en progreso...").toString()
+        }
+        val adapter = btAdapter ?: (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+            ?: BluetoothAdapter.getDefaultAdapter()
+        if (adapter == null) {
+            return JSONObject().put("ok", false).put("message", "Adaptador Bluetooth no disponible").toString()
+        }
+        btAdapter = adapter
+        btResetInProgress = true
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                emitBtResetProgress("pause_obd", "Pausando OBD2 y liberando chip Bluetooth...", false)
+                try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
+                try { obdManager.suspendForBtRecovery(20_000L) } catch (_: Throwable) {}
+
+                val targetMac = findTargetPhoneForReconnect(adapter)
+
+                // Release all cached profile proxies cleanly before cycling the BT controller
+                for ((profileId, proxy) in btProfileProxies.toMap()) {
+                    try { adapter.closeProfileProxy(profileId, proxy) } catch (_: Throwable) {}
+                }
+                btProfileProxies.clear()
+
+                // Send OEM AC8227L BT power-reset broadcasts as an extra nudge
+                listOf(
+                    Intent("com.xyauto.broadcast.BT_RESET"),
+                    Intent("com.ts.bt.ACTION_BT_RESET"),
+                    Intent("com.autochips.bluetooth.RESET")
+                ).forEach { i ->
+                    try { sendBroadcast(i) } catch (_: Throwable) {}
+                }
+
+                emitBtResetProgress("power_off", "Apagando módulo Bluetooth (limpiando A2DP)...", false)
+                @Suppress("DEPRECATION")
+                val disabledReq = try {
+                    if (adapter.isEnabled) adapter.disable() else true
+                } catch (_: Throwable) { false }
+
+                if (!disabledReq && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    // Android 13+ restricts adapter.disable(); fall back to soft A2DP audio recovery
+                    btResetInProgress = false
+                    recoverBtAudioRouteFromUi()
+                    return@launch
+                }
+
+                // Wait for MT6625L Bluetooth chip to power down completely so wedged AudioTrack clears
+                var waitedOff = 0
+                while (adapter.state != BluetoothAdapter.STATE_OFF && waitedOff < 3800) {
+                    delay(200)
+                    waitedOff += 200
+                }
+                delay(1200)
+
+                emitBtResetProgress("power_on", "Encendiendo Bluetooth y reconectando teléfono...", false)
+                @Suppress("DEPRECATION")
+                try { adapter.enable() } catch (_: Throwable) {}
+
+                var waitedOn = 0
+                while (adapter.state != BluetoothAdapter.STATE_ON && waitedOn < 5000) {
+                    delay(250)
+                    waitedOn += 250
+                }
+                delay(700)
+
+                runOnUiThread {
+                    try { initBluetoothProfiles() } catch (_: Throwable) {}
+                }
+                var waitedProxies = 0
+                while (btProfileProxies.isEmpty() && waitedProxies < 3000) {
+                    delay(200)
+                    waitedProxies += 200
+                }
+                for ((profileId, proxy) in btProfileProxies) {
+                    if (profileId == 11 || profileId == 16 || profileId == BluetoothProfile.A2DP || profileId == BluetoothProfile.HEADSET) {
+                        healBondedPhonesPriorityOn(proxy)
+                    }
+                }
+
+                // Reset Android audio routing and reconnect the active phone cleanly
+                try {
+                    val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                    am?.let {
+                        @Suppress("DEPRECATION")
+                        it.abandonAudioFocus(null)
+                        @Suppress("DEPRECATION")
+                        it.setStreamMute(AudioManager.STREAM_MUSIC, false)
+                        it.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+                        if (it.mode != AudioManager.MODE_NORMAL) it.mode = AudioManager.MODE_NORMAL
+                    }
+                } catch (_: Throwable) {}
+
+                if (targetMac.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(targetMac)) {
+                    var req = connectBtDeviceProxy(targetMac)
+                    delay(1500)
+                    if (!req) {
+                        connectBtDeviceProxy(targetMac)
+                    }
+                }
+                focusA2dpSinkProxy()
+                runOnUiThread {
+                    try { oemBtRouter.ensureBtAudioRouted(manualTrigger = true) } catch (_: Throwable) {}
+                }
+                refreshBtTelemetryFromProfiles()
+                emitBtResetProgress("done", "¡Chip Bluetooth reiniciado y reconectando audio!", true, true)
+            } catch (e: Throwable) {
+                emitBtResetProgress("error", e.message ?: "No se pudo reiniciar Bluetooth", true, false)
+            } finally {
+                btResetInProgress = false
+            }
+        }
+
+        return JSONObject().apply {
+            put("ok", true)
+            put("message", "Reiniciando módulo Bluetooth (aprox. 6 segundos)...")
         }.toString()
     }
 

@@ -8772,6 +8772,15 @@
                 class="hidden pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 text-[var(--accent)] opacity-85 hover:opacity-100 transition-all">
                 <span>Canal BT ↗</span>
               </button>
+              <button onclick="triggerBtStackReset(this)" id="music-reset-bt-btn"
+                title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
+                class="pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 text-amber-400 opacity-90 hover:opacity-100 transition-all">
+                <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+                <span>Reiniciar BT</span>
+              </button>
               <button onclick="openBtNotificationPerm()" id="music-notif-perm-btn"
                 title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
                 class="hidden pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 text-amber-400 opacity-90 hover:opacity-100 transition-all">
@@ -9684,6 +9693,19 @@
                     <div id="bt-profile-default-row" class="flex items-center justify-between pt-1.5 border-t border-[var(--line)]">
                       <span class="text-[var(--mute)]">Base (<span id="bt-profile-active-label">Perfil</span>)</span>
                       <span id="bt-profile-default-name" style="max-width: 140px;" class="font-semibold text-[var(--accent)] truncate">Manual</span>
+                    </div>
+                    <div class="flex items-center gap-2 pt-2 border-t border-[var(--line)]">
+                      <button type="button" id="btn-bt-recover-audio" onclick="triggerBtAudioRecovery(this)"
+                        class="pressable flex-1 px-2.5 py-2 rounded-xl bt-soft-item text-[11px] font-semibold text-[var(--accent)] text-center"
+                        title="Pausa OBD2 unos segundos y reactiva el canal de sonido A2DP">
+                        Reparar Audio
+                      </button>
+                      <button type="button" id="btn-bt-reset-chip" onclick="triggerBtStackReset(this)"
+                        style="background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.35);"
+                        class="pressable flex-1 px-2.5 py-2 rounded-xl text-[11px] font-bold text-amber-400 text-center"
+                        title="Reinicia el chip Bluetooth de la tablet sin apagar el vehículo">
+                        Reiniciar Chip BT
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -15424,6 +15446,75 @@
       }
     }
 
+    function openCarVehicleSettingsDirect() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.openCarVehicleSettings === 'function') {
+        window.AndroidBridge.openCarVehicleSettings();
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.openAndroidSettings === 'function') {
+        window.AndroidBridge.openAndroidSettings();
+      } else {
+        showJoyToast('Ajustes del Vehículo', 'Disponible en la pantalla Android del vehículo', 'info');
+      }
+    }
+
+    function setBtResetButtonsBusy(busy) {
+      const ids = ['music-reset-bt-btn', 'btn-bt-reset-chip', 'btn-bt-recover-audio'];
+      ids.forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.disabled = !!busy;
+        el.style.opacity = busy ? '0.55' : '';
+      });
+    }
+
+    function triggerBtAudioRecovery(btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      setBtResetButtonsBusy(true);
+      if (window.AndroidBridge && typeof window.AndroidBridge.recoverBtAudioRoute === 'function') {
+        try {
+          const res = JSON.parse(window.AndroidBridge.recoverBtAudioRoute() || '{}');
+          showJoyToast('Audio Bluetooth', res.message || 'Reparando canal de audio A2DP...', res.ok ? 'info' : 'warn');
+          if (!res.ok) setBtResetButtonsBusy(false);
+        } catch (e) {
+          setBtResetButtonsBusy(false);
+        }
+      } else {
+        showJoyToast('Audio Bluetooth', 'Canal A2DP reactivado (vista previa web)', 'ok');
+        setTimeout(function () { setBtResetButtonsBusy(false); }, 900);
+      }
+    }
+
+    function triggerBtStackReset(btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      setBtResetButtonsBusy(true);
+      if (window.AndroidBridge && typeof window.AndroidBridge.resetBluetoothStack === 'function') {
+        try {
+          const res = JSON.parse(window.AndroidBridge.resetBluetoothStack() || '{}');
+          showJoyToast('Reiniciando Bluetooth', res.message || 'Reiniciando chip Bluetooth (~6s)...', res.ok ? 'info' : 'warn');
+          if (!res.ok) setBtResetButtonsBusy(false);
+        } catch (e) {
+          setBtResetButtonsBusy(false);
+        }
+      } else {
+        showJoyToast('Reiniciando Bluetooth', 'Ciclo de chip Bluetooth completado (vista previa web)', 'ok');
+        setTimeout(function () { setBtResetButtonsBusy(false); }, 1200);
+      }
+    }
+
+    window.onBtResetProgress = function (ev) {
+      if (!ev || typeof ev !== 'object') return;
+      const msg = ev.message || 'Procesando Bluetooth...';
+      if (ev.done) {
+        setBtResetButtonsBusy(false);
+        showJoyToast(ev.ok ? 'Bluetooth listo' : 'Bluetooth', msg, ev.ok ? 'ok' : 'warn');
+        setTimeout(function () {
+          try { updateHardwareStatus(true); } catch (e) { }
+          try { renderBluetoothDevicesList(); } catch (e) { }
+        }, 700);
+      } else {
+        showJoyToast('Recuperación Bluetooth', msg, 'info');
+      }
+    };
+
     function refreshObdSetupStatusFromBridge() {
       if (!window.AndroidBridge || typeof window.AndroidBridge.getObdSetupStatus !== 'function') return;
       try {
@@ -16051,6 +16142,8 @@
           { t: 'info', l: 'Dispositivo vinculado', v: 'Sin vincular' },
           { t: 'act', l: 'Gestor Bluetooth JoyOS', b: 'Abrir', d: 'Lista de dispositivos vinculados, batería y reconexión rápida' },
           { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre la app Bluetooth de fábrica de la pantalla' },
+          { t: 'act', l: 'Reparar audio Bluetooth A2DP', b: 'Reparar', d: 'Libera el canal de sonido A2DP y pausa OBD2 unos segundos si la música dejó de sonar' },
+          { t: 'act', l: 'Reiniciar chip Bluetooth (sin apagar el carro)', b: 'Reiniciar BT', d: 'Apaga y enciende el módulo BT de la tablet y reconecta el audio automáticamente' },
           { t: 'tog', l: 'Reproducir al conectar', v: false, d: 'Envía Play AVRCP automático al reconectar tu teléfono' },
           { h: 'Audio & Navegación por defecto' },
           { t: 'seg', l: 'Fuente de audio al iniciar', o: ['Última', 'BT', 'Radio', 'USB'], v: 0, d: 'Fuente de sonido al encender la unidad' },
@@ -16130,6 +16223,7 @@
           { t: 'act', l: '⚡ Optimizar Hardware al 100% (Super Mode)', b: 'Optimizar', d: 'Audio DSP al 100%, animaciones a 0.5x y limpieza segura de RAM (protege servicios OEM)' },
           { h: 'Seguridad & Salidas del Sistema' },
           { t: 'act', l: 'Abrir Ajustes de Android', b: 'Abrir', d: 'Acceso directo a la configuración original de la tablet' },
+          { t: 'act', l: 'Ajustes del Vehículo (MCU / Reinicio OEM)', b: 'Abrir', d: 'Abre Configuraciones del Vehículo de la pantalla para reinicio de fábrica' },
           { t: 'act', l: 'Fecha, hora y zona horaria Android', b: 'Abrir', d: 'Configura sincronización de reloj y zona horaria' },
           { t: 'act', l: 'Cambiar Launcher de Inicio (Salir)', b: 'Elegir', d: 'Permite cambiar al launcher de fábrica u otro' },
           { t: 'act', l: 'Restaurar Launchers de Fábrica', b: 'Restaurar', d: 'Verifica y habilita todos los servicios y launchers originales' },
@@ -16852,6 +16946,10 @@
             }
             return;
           }
+          if (x.l.includes('Ajustes del Vehículo')) {
+            openCarVehicleSettingsDirect();
+            return;
+          }
           if (x.l.includes('Ajustes de Android')) {
             if (window.AndroidBridge && typeof window.AndroidBridge.openAndroidSettings === 'function') {
               window.AndroidBridge.openAndroidSettings();
@@ -16896,6 +16994,14 @@
           }
           if (x.l.includes('Gestor Bluetooth JoyOS')) {
             openBluetoothDirect();
+            return;
+          }
+          if (x.l.includes('Reiniciar chip Bluetooth')) {
+            triggerBtStackReset(b);
+            return;
+          }
+          if (x.l.includes('Reparar audio Bluetooth')) {
+            triggerBtAudioRecovery(b);
             return;
           }
           if (x.l.includes('Emparejar Bluetooth Android') || x.l.includes('OBD2') || x.l.includes('Vincular')) {
