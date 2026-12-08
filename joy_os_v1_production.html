@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.10 -->
-  <title>JoyOS Production v1.1.10 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.11 -->
+  <title>JoyOS Production v1.1.11 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7714,7 +7714,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.10</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.11</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -8210,7 +8210,7 @@
           <!-- RIGHT CARD (6 COLS): CLEAN MEDIA CARD (Restored as original!) -->
           <!-- Clicking this card expands into the Full 3D Fan Coverflow View (Screenshot 3!) -->
           <div onclick="switchTab('music')"
-            class="col-span-6 ethereal-card ethereal-card-interactive rounded-3xl p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden group">
+            class="col-span-6 min-w-0 ethereal-card ethereal-card-interactive rounded-3xl p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden group">
             <!-- Subtle Dynamic Color Glow from current album -->
             <div id="home-media-glow"
               class="pointer-events-none absolute -top-16 -right-16 w-56 h-56 rounded-full blur-3xl opacity-30 transition-colors duration-500"
@@ -8285,10 +8285,10 @@
             </div>
 
             <!-- Song Metadata + Interactive 0-100% Seek Scrubber + Controls -->
-            <div class="relative z-10 flex flex-col gap-2" onclick="event.stopPropagation()">
-              <div class="text-center">
-                <div id="home-song-title" class="text-base font-bold tracking-tight truncate">Audio del Sistema</div>
-                <div id="home-song-artist" class="text-xs opacity-65 mt-0.5 truncate">Toca Play para reproducir o abre
+            <div class="relative z-10 flex flex-col gap-2 w-full min-w-0" onclick="event.stopPropagation()">
+              <div class="text-center w-full min-w-0 overflow-hidden px-2" style="width: 100%; max-width: 100%; overflow: hidden;">
+                <div id="home-song-title" class="text-base font-bold tracking-tight truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
+                <div id="home-song-artist" class="text-xs opacity-65 mt-0.5 truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir o abre
                   tu reproductor</div>
               </div>
 
@@ -8697,12 +8697,12 @@
 
           <!-- Bottom Floating Now-Playing Pill Bar (Exact match to Screenshots 1 & 2!) -->
           <div onclick="switchTab('music')"
-            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex items-center justify-between gap-4 cursor-pointer">
-            <div class="flex items-center gap-3.5 min-w-0 flex-1">
+            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex items-center justify-between gap-4 cursor-pointer min-w-0 overflow-hidden">
+            <div class="flex items-center gap-3.5 min-w-0 flex-1 overflow-hidden">
               <img id="cockpit-pill-cover" src="" class="w-11 h-11 rounded-xl object-cover shadow-md shrink-0" alt="" />
-              <div class="min-w-0 flex-1">
-                <div id="cockpit-pill-title" class="text-sm font-bold truncate">Audio del Sistema</div>
-                <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5">Toca Play para reproducir</div>
+              <div class="min-w-0 flex-1 overflow-hidden" style="max-width: 100%; overflow: hidden;">
+                <div id="cockpit-pill-title" class="text-sm font-bold truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
+                <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir</div>
                 <div class="w-full max-w-md h-1 bg-current/10 rounded-full overflow-hidden mt-2">
                   <div id="cockpit-pill-bar" class="h-full bg-[var(--accent)] rounded-full" style="width: 0%;"></div>
                 </div>
@@ -8739,7 +8739,7 @@
         <!-- =============================================================== -->
         <!-- VIEW C: VISION MEDIA PLAYER (3D COVERFLOW + DEDICATED RADIO FM) -->
         <!-- =============================================================== -->
-        <div id="view-music" class="hidden flex-col items-center justify-between h-full py-2">
+        <div id="view-music" class="hidden flex-col items-center justify-between h-full py-2 w-full min-w-0 overflow-hidden">
 
           <!-- Top Segmented Mode Switcher: [ Bluetooth ] vs [ Radio FM ] vs [ USB ] -->
           <div class="w-full flex items-center justify-center shrink-0">
@@ -8772,6 +8772,15 @@
                 class="hidden pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 text-[var(--accent)] opacity-85 hover:opacity-100 transition-all">
                 <span>Canal BT ↗</span>
               </button>
+              <button onclick="triggerBtStackReset(this)" id="music-reset-bt-btn"
+                title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
+                class="pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 text-amber-400 opacity-90 hover:opacity-100 transition-all">
+                <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+                <span>Reiniciar BT</span>
+              </button>
               <button onclick="openBtNotificationPerm()" id="music-notif-perm-btn"
                 title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
                 class="hidden pressable px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 text-amber-400 opacity-90 hover:opacity-100 transition-all">
@@ -8782,7 +8791,7 @@
 
           <!-- STAGE 1: BLUETOOTH HERO MUSIC STAGE (Coverflow + Title/Artist + Scrubber + 5 Round Controls) -->
           <div id="bt-music-stage"
-            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 my-auto py-2">
+            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 min-w-0 overflow-hidden my-auto py-2">
 
             <!-- 5-CARD 3D FANNED COVERFLOW STAGE -->
             <div id="coverflow-stage" data-swipe-song="true" style="touch-action: pan-y;"
@@ -8791,14 +8800,17 @@
             </div>
 
             <!-- Track Info & Controls Container -->
-            <div class="w-full max-w-xl flex flex-col items-center gap-3.5 pb-2">
+            <div class="w-full max-w-xl min-w-0 overflow-hidden flex flex-col items-center gap-3.5 pb-2 px-4">
 
-              <!-- Song Title & Artist -->
-              <div class="text-center select-none">
+              <!-- Song Title & Artist (strict invisible horizontal bounds so long titles never clip off tablet edges) -->
+              <div class="text-center select-none w-full min-w-0 overflow-hidden px-3" style="width: 100%; max-width: 560px; overflow: hidden;">
                 <div id="music-hero-title"
+                  style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                   class="text-xl md:text-2xl font-sora font-semibold text-[var(--ink)] tracking-tight truncate">Audio
                   del Sistema</div>
-                <div id="music-hero-artist" class="text-xs text-[var(--mute)] font-medium mt-0.5 truncate">Toca Play
+                <div id="music-hero-artist"
+                  style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                  class="text-xs text-[var(--mute)] font-medium mt-0.5 truncate">Toca Play
                   para reproducir o abre tu reproductor</div>
               </div>
 
@@ -9684,6 +9696,19 @@
                     <div id="bt-profile-default-row" class="flex items-center justify-between pt-1.5 border-t border-[var(--line)]">
                       <span class="text-[var(--mute)]">Base (<span id="bt-profile-active-label">Perfil</span>)</span>
                       <span id="bt-profile-default-name" style="max-width: 140px;" class="font-semibold text-[var(--accent)] truncate">Manual</span>
+                    </div>
+                    <div class="flex items-center gap-2 pt-2 border-t border-[var(--line)]">
+                      <button type="button" id="btn-bt-recover-audio" onclick="triggerBtAudioRecovery(this)"
+                        class="pressable flex-1 px-2.5 py-2 rounded-xl bt-soft-item text-[11px] font-semibold text-[var(--accent)] text-center"
+                        title="Pausa OBD2 unos segundos y reactiva el canal de sonido A2DP">
+                        Reparar Audio
+                      </button>
+                      <button type="button" id="btn-bt-reset-chip" onclick="triggerBtStackReset(this)"
+                        style="background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.35);"
+                        class="pressable flex-1 px-2.5 py-2 rounded-xl text-[11px] font-bold text-amber-400 text-center"
+                        title="Reinicia el chip Bluetooth de la tablet sin apagar el vehículo">
+                        Reiniciar Chip BT
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -11179,7 +11204,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.10';
+    const JOYOS_VERSION = '1.1.11';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12450,7 +12475,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.10',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.11',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -15424,6 +15449,75 @@
       }
     }
 
+    function openCarVehicleSettingsDirect() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.openCarVehicleSettings === 'function') {
+        window.AndroidBridge.openCarVehicleSettings();
+      } else if (window.AndroidBridge && typeof window.AndroidBridge.openAndroidSettings === 'function') {
+        window.AndroidBridge.openAndroidSettings();
+      } else {
+        showJoyToast('Ajustes del Vehículo', 'Disponible en la pantalla Android del vehículo', 'info');
+      }
+    }
+
+    function setBtResetButtonsBusy(busy) {
+      const ids = ['music-reset-bt-btn', 'btn-bt-reset-chip', 'btn-bt-recover-audio'];
+      ids.forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.disabled = !!busy;
+        el.style.opacity = busy ? '0.55' : '';
+      });
+    }
+
+    function triggerBtAudioRecovery(btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      setBtResetButtonsBusy(true);
+      if (window.AndroidBridge && typeof window.AndroidBridge.recoverBtAudioRoute === 'function') {
+        try {
+          const res = JSON.parse(window.AndroidBridge.recoverBtAudioRoute() || '{}');
+          showJoyToast('Audio Bluetooth', res.message || 'Reparando canal de audio A2DP...', res.ok ? 'info' : 'warn');
+          if (!res.ok) setBtResetButtonsBusy(false);
+        } catch (e) {
+          setBtResetButtonsBusy(false);
+        }
+      } else {
+        showJoyToast('Audio Bluetooth', 'Canal A2DP reactivado (vista previa web)', 'ok');
+        setTimeout(function () { setBtResetButtonsBusy(false); }, 900);
+      }
+    }
+
+    function triggerBtStackReset(btnEl) {
+      if (btnEl) btnEl.disabled = true;
+      setBtResetButtonsBusy(true);
+      if (window.AndroidBridge && typeof window.AndroidBridge.resetBluetoothStack === 'function') {
+        try {
+          const res = JSON.parse(window.AndroidBridge.resetBluetoothStack() || '{}');
+          showJoyToast('Reiniciando Bluetooth', res.message || 'Reiniciando chip Bluetooth (~6s)...', res.ok ? 'info' : 'warn');
+          if (!res.ok) setBtResetButtonsBusy(false);
+        } catch (e) {
+          setBtResetButtonsBusy(false);
+        }
+      } else {
+        showJoyToast('Reiniciando Bluetooth', 'Ciclo de chip Bluetooth completado (vista previa web)', 'ok');
+        setTimeout(function () { setBtResetButtonsBusy(false); }, 1200);
+      }
+    }
+
+    window.onBtResetProgress = function (ev) {
+      if (!ev || typeof ev !== 'object') return;
+      const msg = ev.message || 'Procesando Bluetooth...';
+      if (ev.done) {
+        setBtResetButtonsBusy(false);
+        showJoyToast(ev.ok ? 'Bluetooth listo' : 'Bluetooth', msg, ev.ok ? 'ok' : 'warn');
+        setTimeout(function () {
+          try { updateHardwareStatus(true); } catch (e) { }
+          try { renderBluetoothDevicesList(); } catch (e) { }
+        }, 700);
+      } else {
+        showJoyToast('Recuperación Bluetooth', msg, 'info');
+      }
+    };
+
     function refreshObdSetupStatusFromBridge() {
       if (!window.AndroidBridge || typeof window.AndroidBridge.getObdSetupStatus !== 'function') return;
       try {
@@ -16051,6 +16145,8 @@
           { t: 'info', l: 'Dispositivo vinculado', v: 'Sin vincular' },
           { t: 'act', l: 'Gestor Bluetooth JoyOS', b: 'Abrir', d: 'Lista de dispositivos vinculados, batería y reconexión rápida' },
           { t: 'act', l: 'Emparejar Bluetooth Android', b: 'Vincular', d: 'Abre la app Bluetooth de fábrica de la pantalla' },
+          { t: 'act', l: 'Reparar audio Bluetooth A2DP', b: 'Reparar', d: 'Libera el canal de sonido A2DP y pausa OBD2 unos segundos si la música dejó de sonar' },
+          { t: 'act', l: 'Reiniciar chip Bluetooth (sin apagar el carro)', b: 'Reiniciar BT', d: 'Apaga y enciende el módulo BT de la tablet y reconecta el audio automáticamente' },
           { t: 'tog', l: 'Reproducir al conectar', v: false, d: 'Envía Play AVRCP automático al reconectar tu teléfono' },
           { h: 'Audio & Navegación por defecto' },
           { t: 'seg', l: 'Fuente de audio al iniciar', o: ['Última', 'BT', 'Radio', 'USB'], v: 0, d: 'Fuente de sonido al encender la unidad' },
@@ -16130,6 +16226,7 @@
           { t: 'act', l: '⚡ Optimizar Hardware al 100% (Super Mode)', b: 'Optimizar', d: 'Audio DSP al 100%, animaciones a 0.5x y limpieza segura de RAM (protege servicios OEM)' },
           { h: 'Seguridad & Salidas del Sistema' },
           { t: 'act', l: 'Abrir Ajustes de Android', b: 'Abrir', d: 'Acceso directo a la configuración original de la tablet' },
+          { t: 'act', l: 'Ajustes del Vehículo (MCU / Reinicio OEM)', b: 'Abrir', d: 'Abre Configuraciones del Vehículo de la pantalla para reinicio de fábrica' },
           { t: 'act', l: 'Fecha, hora y zona horaria Android', b: 'Abrir', d: 'Configura sincronización de reloj y zona horaria' },
           { t: 'act', l: 'Cambiar Launcher de Inicio (Salir)', b: 'Elegir', d: 'Permite cambiar al launcher de fábrica u otro' },
           { t: 'act', l: 'Restaurar Launchers de Fábrica', b: 'Restaurar', d: 'Verifica y habilita todos los servicios y launchers originales' },
@@ -16852,6 +16949,10 @@
             }
             return;
           }
+          if (x.l.includes('Ajustes del Vehículo')) {
+            openCarVehicleSettingsDirect();
+            return;
+          }
           if (x.l.includes('Ajustes de Android')) {
             if (window.AndroidBridge && typeof window.AndroidBridge.openAndroidSettings === 'function') {
               window.AndroidBridge.openAndroidSettings();
@@ -16896,6 +16997,14 @@
           }
           if (x.l.includes('Gestor Bluetooth JoyOS')) {
             openBluetoothDirect();
+            return;
+          }
+          if (x.l.includes('Reiniciar chip Bluetooth')) {
+            triggerBtStackReset(b);
+            return;
+          }
+          if (x.l.includes('Reparar audio Bluetooth')) {
+            triggerBtAudioRecovery(b);
             return;
           }
           if (x.l.includes('Emparejar Bluetooth Android') || x.l.includes('OBD2') || x.l.includes('Vincular')) {
