@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.10 -->
-  <title>JoyOS Production v1.1.10 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.11 -->
+  <title>JoyOS Production v1.1.11 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7714,7 +7714,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.10</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.11</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -11204,7 +11204,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.10';
+    const JOYOS_VERSION = '1.1.11';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12475,7 +12475,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.10',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.11',
         exportedAt: new Date().toISOString(),
         keys: data
       };
