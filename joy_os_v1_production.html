@@ -8210,7 +8210,7 @@
           <!-- RIGHT CARD (6 COLS): CLEAN MEDIA CARD (Restored as original!) -->
           <!-- Clicking this card expands into the Full 3D Fan Coverflow View (Screenshot 3!) -->
           <div onclick="switchTab('music')"
-            class="col-span-6 ethereal-card ethereal-card-interactive rounded-3xl p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden group">
+            class="col-span-6 min-w-0 ethereal-card ethereal-card-interactive rounded-3xl p-5 flex flex-col justify-between cursor-pointer relative overflow-hidden group">
             <!-- Subtle Dynamic Color Glow from current album -->
             <div id="home-media-glow"
               class="pointer-events-none absolute -top-16 -right-16 w-56 h-56 rounded-full blur-3xl opacity-30 transition-colors duration-500"
@@ -8285,10 +8285,10 @@
             </div>
 
             <!-- Song Metadata + Interactive 0-100% Seek Scrubber + Controls -->
-            <div class="relative z-10 flex flex-col gap-2" onclick="event.stopPropagation()">
-              <div class="text-center">
-                <div id="home-song-title" class="text-base font-bold tracking-tight truncate">Audio del Sistema</div>
-                <div id="home-song-artist" class="text-xs opacity-65 mt-0.5 truncate">Toca Play para reproducir o abre
+            <div class="relative z-10 flex flex-col gap-2 w-full min-w-0" onclick="event.stopPropagation()">
+              <div class="text-center w-full min-w-0 overflow-hidden px-2" style="width: 100%; max-width: 100%; overflow: hidden;">
+                <div id="home-song-title" class="text-base font-bold tracking-tight truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
+                <div id="home-song-artist" class="text-xs opacity-65 mt-0.5 truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir o abre
                   tu reproductor</div>
               </div>
 
@@ -8697,12 +8697,12 @@
 
           <!-- Bottom Floating Now-Playing Pill Bar (Exact match to Screenshots 1 & 2!) -->
           <div onclick="switchTab('music')"
-            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex items-center justify-between gap-4 cursor-pointer">
-            <div class="flex items-center gap-3.5 min-w-0 flex-1">
+            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex items-center justify-between gap-4 cursor-pointer min-w-0 overflow-hidden">
+            <div class="flex items-center gap-3.5 min-w-0 flex-1 overflow-hidden">
               <img id="cockpit-pill-cover" src="" class="w-11 h-11 rounded-xl object-cover shadow-md shrink-0" alt="" />
-              <div class="min-w-0 flex-1">
-                <div id="cockpit-pill-title" class="text-sm font-bold truncate">Audio del Sistema</div>
-                <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5">Toca Play para reproducir</div>
+              <div class="min-w-0 flex-1 overflow-hidden" style="max-width: 100%; overflow: hidden;">
+                <div id="cockpit-pill-title" class="text-sm font-bold truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
+                <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir</div>
                 <div class="w-full max-w-md h-1 bg-current/10 rounded-full overflow-hidden mt-2">
                   <div id="cockpit-pill-bar" class="h-full bg-[var(--accent)] rounded-full" style="width: 0%;"></div>
                 </div>
@@ -8739,7 +8739,7 @@
         <!-- =============================================================== -->
         <!-- VIEW C: VISION MEDIA PLAYER (3D COVERFLOW + DEDICATED RADIO FM) -->
         <!-- =============================================================== -->
-        <div id="view-music" class="hidden flex-col items-center justify-between h-full py-2">
+        <div id="view-music" class="hidden flex-col items-center justify-between h-full py-2 w-full min-w-0 overflow-hidden">
 
           <!-- Top Segmented Mode Switcher: [ Bluetooth ] vs [ Radio FM ] vs [ USB ] -->
           <div class="w-full flex items-center justify-center shrink-0">
@@ -8791,7 +8791,7 @@
 
           <!-- STAGE 1: BLUETOOTH HERO MUSIC STAGE (Coverflow + Title/Artist + Scrubber + 5 Round Controls) -->
           <div id="bt-music-stage"
-            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 my-auto py-2">
+            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 min-w-0 overflow-hidden my-auto py-2">
 
             <!-- 5-CARD 3D FANNED COVERFLOW STAGE -->
             <div id="coverflow-stage" data-swipe-song="true" style="touch-action: pan-y;"
@@ -8800,14 +8800,17 @@
             </div>
 
             <!-- Track Info & Controls Container -->
-            <div class="w-full max-w-xl flex flex-col items-center gap-3.5 pb-2">
+            <div class="w-full max-w-xl min-w-0 overflow-hidden flex flex-col items-center gap-3.5 pb-2 px-4">
 
-              <!-- Song Title & Artist -->
-              <div class="text-center select-none">
+              <!-- Song Title & Artist (strict invisible horizontal bounds so long titles never clip off tablet edges) -->
+              <div class="text-center select-none w-full min-w-0 overflow-hidden px-3" style="width: 100%; max-width: 560px; overflow: hidden;">
                 <div id="music-hero-title"
+                  style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                   class="text-xl md:text-2xl font-sora font-semibold text-[var(--ink)] tracking-tight truncate">Audio
                   del Sistema</div>
-                <div id="music-hero-artist" class="text-xs text-[var(--mute)] font-medium mt-0.5 truncate">Toca Play
+                <div id="music-hero-artist"
+                  style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                  class="text-xs text-[var(--mute)] font-medium mt-0.5 truncate">Toca Play
                   para reproducir o abre tu reproductor</div>
               </div>
 
