@@ -1832,9 +1832,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.11"
+            pInfo.versionName ?: "1.1.12"
         } catch (_: Throwable) {
-            "1.1.11"
+            "1.1.12"
         }
     }
 
