@@ -9051,10 +9051,10 @@
               <!-- Top Row: RDS Status + Fine Step Tuning (-0.1 / +0.1 MHz) -->
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2.5">
-                  <span
+                  <span id="radio-status-badge"
                     class="px-2.5 py-0.5 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] text-[11px] font-semibold">FM
                     STEREO · RDS</span>
-                  <span id="radio-genre-tag" class="text-xs text-[var(--mute)]">Rock &amp; Clásicos</span>
+                  <span id="radio-genre-tag" style="max-width: 200px;" class="text-xs text-[var(--mute)] truncate">Rock &amp; Clásicos</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <button id="radio-sync-city-btn" onclick="syncRadioPresetsToCity(null, true)"
@@ -12082,6 +12082,14 @@
       idleCoverThemeIdx: _initialMusicThemeIdx,
       stationIdx: 1,
       customFreq: null,
+      hwRadioSupported: false,
+      hwRadioConnected: false,
+      hwRadioActive: false,
+      hwRadioMuted: false,
+      hwRadioStereo: false,
+      hwRadioRdsName: '',
+      hwRadioRdsText: '',
+      hwRadioBackend: 'standby',
       sourceIdx: 0,
       playing: false,
       muted: false,
@@ -16641,6 +16649,9 @@
       const mcu = data.properties ? (data.properties['sys.mcu.version'] || data.properties['persist.sys.mcu.version'] || data.properties['ro.custom.build.version'] || '') : '';
       if (mcu) lines.push('MCU: ' + mcu);
       lines.push('RADIO OEM: ' + (data.oemRadioApp || 'No detectada'));
+      if (typeof data.hwRadioSupported === 'boolean') {
+        lines.push('HCN FM NATIVO: ' + (data.hwRadioSupported ? 'Sí (FMPlugService / RadioPlayer)' : 'No'));
+      }
       lines.push('BT OEM: ' + (data.oemBtApp || 'No detectada'));
       const nodes = Array.isArray(data.hardwareNodes) ? data.hardwareNodes : [];
       if (nodes.length) {
@@ -18707,11 +18718,25 @@
     }
 
     let lastNativeTuneTs = 0;
+    let isDraggingRadioDial = false;
+
+    function isNativeHwRadioAvailable() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.isHardwareRadioSupported === 'function') {
+        try {
+          state.hwRadioSupported = !!window.AndroidBridge.isHardwareRadioSupported();
+          return state.hwRadioSupported;
+        } catch (e) { }
+      }
+      return false;
+    }
+
     function applyRadioFrequencyLive(freqMhz, emitNative, finalizeRender) {
       let next = Math.round((Number(freqMhz) || 98.5) * 10) / 10;
       if (next > 108.0) next = 108.0;
       if (next < 87.5) next = 87.5;
       state.audioMode = 'radio';
+      state.hwRadioRdsName = '';
+      state.hwRadioRdsText = '';
       const matchIdx = radioStations.findIndex(s => Math.abs(s.freq - next) < 0.05);
       if (matchIdx !== -1 && finalizeRender) {
         state.stationIdx = matchIdx;
@@ -18744,7 +18769,14 @@
       if (emitNative && (finalizeRender || now - lastNativeTuneTs > 75)) {
         lastNativeTuneTs = now;
         if (window.AndroidBridge && typeof window.AndroidBridge.tuneRadio === 'function') {
-          try { window.AndroidBridge.tuneRadio(next); } catch (e) { }
+          try {
+            const tuned = !!window.AndroidBridge.tuneRadio(next);
+            if (tuned && isNativeHwRadioAvailable()) {
+              state.hwRadioActive = true;
+              state.hwRadioMuted = false;
+              state.playing = true;
+            }
+          } catch (e) { }
         }
       }
       if (finalizeRender) {
@@ -18760,6 +18792,7 @@
       if (!trackEl) return;
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
+      isDraggingRadioDial = true;
       try { if (trackEl.setPointerCapture) trackEl.setPointerCapture(e.pointerId); } catch (err) { }
 
       const bigNeedle = document.getElementById('radio-dial-needle');
@@ -18784,6 +18817,7 @@
         applyRadioFrequencyLive(lastVal, true, false);
       }
       function onUp(ev) {
+        isDraggingRadioDial = false;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
@@ -18800,9 +18834,20 @@
 
     function seekFmBand(dir) {
       state.audioMode = 'radio';
+      state.hwRadioRdsName = '';
+      state.hwRadioRdsText = '';
+      const hasHw = isNativeHwRadioAvailable();
       let nativeSeekHandled = false;
       if (window.AndroidBridge && typeof window.AndroidBridge.seekRadio === 'function') {
         try { nativeSeekHandled = !!window.AndroidBridge.seekRadio(dir >= 0 ? 1 : -1); } catch (e) { }
+      }
+      if (hasHw && nativeSeekHandled) {
+        state.hwRadioActive = true;
+        state.hwRadioMuted = false;
+        state.playing = true;
+        renderAll();
+        showJoyToast('Buscando señal FM ' + (dir >= 0 ? '▶▶' : '◀◀'), 'Sintonizador HCN buscando próxima emisora...', 'info');
+        return;
       }
 
       const cur = state.customFreq !== null ? state.customFreq : (radioStations[state.stationIdx] ? radioStations[state.stationIdx].freq : 98.5);
@@ -18968,6 +19013,33 @@
       }
     };
 
+    window.onHardwareRadioEvent = function (data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.supported === 'boolean') state.hwRadioSupported = data.supported;
+      if (typeof data.connected === 'boolean') state.hwRadioConnected = data.connected;
+      if (typeof data.active === 'boolean') state.hwRadioActive = data.active;
+      if (typeof data.muted === 'boolean') state.hwRadioMuted = data.muted;
+      if (typeof data.stereo === 'boolean') state.hwRadioStereo = data.stereo;
+      if (typeof data.rdsName === 'string') state.hwRadioRdsName = data.rdsName.trim();
+      if (typeof data.rdsText === 'string') state.hwRadioRdsText = data.rdsText.trim();
+      if (typeof data.backend === 'string') state.hwRadioBackend = data.backend;
+
+      if (!isDraggingRadioDial && typeof data.freqMhz === 'number' && data.freqMhz >= 87.5 && data.freqMhz <= 108.0) {
+        const rounded = Math.round(data.freqMhz * 10) / 10;
+        const matchIdx = radioStations.findIndex(s => Math.abs(s.freq - rounded) < 0.05);
+        if (matchIdx !== -1) {
+          state.stationIdx = matchIdx;
+          state.customFreq = null;
+        } else {
+          state.customFreq = rounded;
+        }
+      }
+      if (state.audioMode === 'radio' && state.hwRadioSupported) {
+        state.playing = !!(state.hwRadioActive && !state.hwRadioMuted);
+      }
+      renderAll();
+    };
+
     function playDirectAudioTrack(track) {
       if (!track) return;
       const uri = track.uri || ('file://' + track.path);
@@ -19038,6 +19110,11 @@
       state.audioMode = mode;
       if (mode === 'bt') {
         state._explicitBtFocus = true;
+        if (window.AndroidBridge && typeof window.AndroidBridge.stopHardwareRadio === 'function') {
+          try { window.AndroidBridge.stopHardwareRadio(); } catch (e) { }
+        }
+        state.hwRadioActive = false;
+        state.hwRadioMuted = true;
         try { joyAudio.pause(); joyAudio.removeAttribute('src'); } catch (e) { }
         const liveIdx = songs.findIndex(s => s && s.isLiveBt && !s.audioUri);
         if (liveIdx >= 0) state.songIdx = liveIdx;
@@ -19046,12 +19123,38 @@
         }
       } else if (mode === 'radio') {
         state._explicitBtFocus = false;
-        try { joyAudio.pause(); } catch (e) { }
+        try { joyAudio.pause(); joyAudio.removeAttribute('src'); } catch (e) { }
         state.playing = false;
         if (window.AndroidBridge && typeof window.AndroidBridge.sendMediaKeyEvent === 'function') {
           try { window.AndroidBridge.sendMediaKeyEvent('pause'); } catch (e) { }
         }
-        if (launchNativeRadio && window.AndroidBridge && typeof window.AndroidBridge.openNativeRadio === 'function') {
+        const curFreq = state.customFreq !== null
+          ? state.customFreq
+          : (radioStations[state.stationIdx] ? radioStations[state.stationIdx].freq : 98.5);
+        if (isNativeHwRadioAvailable() && window.AndroidBridge && typeof window.AndroidBridge.activateHardwareRadio === 'function') {
+          let activatedOk = false;
+          try {
+            const raw = window.AndroidBridge.activateHardwareRadio(curFreq);
+            const res = raw ? JSON.parse(raw) : null;
+            activatedOk = !!(res && res.ok);
+            if (res && typeof res === 'object') {
+              state.hwRadioConnected = !!res.connected;
+              state.hwRadioBackend = res.backend || state.hwRadioBackend;
+            }
+          } catch (e) { }
+          if (activatedOk) {
+            state.hwRadioActive = true;
+            state.hwRadioMuted = false;
+            state.playing = true;
+            showJoyToast('Radio FM · ' + curFreq.toFixed(1) + ' MHz', 'Bluetooth pausado · Sintonizador HCN activo en JoyOS', 'info');
+          } else if (launchNativeRadio && typeof window.AndroidBridge.openNativeRadio === 'function') {
+            try {
+              if (window.AndroidBridge.openNativeRadio()) {
+                showJoyToast('Radio FM de Fábrica', 'Bluetooth pausado · Abriendo sintonizador físico del carro', 'info');
+              }
+            } catch (e) { }
+          }
+        } else if (launchNativeRadio && window.AndroidBridge && typeof window.AndroidBridge.openNativeRadio === 'function') {
           try {
             const opened = !!window.AndroidBridge.openNativeRadio();
             if (opened) {
@@ -19067,36 +19170,51 @@
       state.stationIdx = idx;
       state.customFreq = null;
       state.audioMode = 'radio';
+      state.hwRadioRdsName = '';
+      state.hwRadioRdsText = '';
       const station = radioStations[idx];
       if (station) {
-        if (window.AndroidBridge && typeof window.AndroidBridge.tuneRadio === 'function') {
-          try { window.AndroidBridge.tuneRadio(station.freq); } catch (e) { }
-        }
-        if (station.streamUrl) {
-          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            try { joyAudio.pause(); } catch (e) { }
-            state.playing = false;
-            showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Sin Wi-Fi para streaming · Toca "Radio de Fábrica ↗" para antena FM', 'info');
-          } else {
-            if (joyAudio.src !== station.streamUrl) {
-              joyAudio.src = station.streamUrl;
-            }
-            joyAudio.play().then(() => {
-              state.playing = true;
-              renderAll();
-            }).catch(e => {
-              state.playing = false;
-              showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Stream sin red · Usa "Radio de Fábrica ↗" si estás sin Wi-Fi', 'info');
-              renderAll();
-            });
-          }
-        } else {
+        if (isNativeHwRadioAvailable()) {
           try { joyAudio.pause(); joyAudio.removeAttribute('src'); } catch (e) { }
+          if (!state.hwRadioActive && window.AndroidBridge && typeof window.AndroidBridge.activateHardwareRadio === 'function') {
+            try { window.AndroidBridge.activateHardwareRadio(station.freq); } catch (e) { }
+          } else if (window.AndroidBridge && typeof window.AndroidBridge.tuneRadio === 'function') {
+            try { window.AndroidBridge.tuneRadio(station.freq); } catch (e) { }
+          }
+          state.hwRadioActive = true;
+          state.hwRadioMuted = false;
           state.playing = true;
-          if (typeof window.AndroidBridge === 'undefined') {
-            showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', station.name + ' (' + station.sub + ')', 'info');
+          showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', station.name + ' · Sintonizador HCN', 'info');
+        } else {
+          if (window.AndroidBridge && typeof window.AndroidBridge.tuneRadio === 'function') {
+            try { window.AndroidBridge.tuneRadio(station.freq); } catch (e) { }
+          }
+          if (station.streamUrl) {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              try { joyAudio.pause(); } catch (e) { }
+              state.playing = false;
+              showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Sin Wi-Fi para streaming · Toca "Radio de Fábrica ↗" para antena FM', 'info');
+            } else {
+              if (joyAudio.src !== station.streamUrl) {
+                joyAudio.src = station.streamUrl;
+              }
+              joyAudio.play().then(() => {
+                state.playing = true;
+                renderAll();
+              }).catch(e => {
+                state.playing = false;
+                showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Stream sin red · Usa "Radio de Fábrica ↗" si estás sin Wi-Fi', 'info');
+                renderAll();
+              });
+            }
           } else {
-            showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Sintonía enviada al sintonizador · Usa "Radio de Fábrica ↗" si la MCU no emite audio', 'info');
+            try { joyAudio.pause(); joyAudio.removeAttribute('src'); } catch (e) { }
+            state.playing = true;
+            if (typeof window.AndroidBridge === 'undefined') {
+              showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', station.name + ' (' + station.sub + ')', 'info');
+            } else {
+              showJoyToast('Radio FM · ' + station.freq.toFixed(1) + ' MHz', 'Sintonía enviada al sintonizador · Usa "Radio de Fábrica ↗" si la MCU no emite audio', 'info');
+            }
           }
         }
       }
@@ -19191,12 +19309,30 @@
     function togglePlay() {
       if (state.audioMode === 'radio') {
         const station = radioStations[state.stationIdx] || radioStations[0];
-        if (state.playing) {
+        const curFreq = state.customFreq !== null ? state.customFreq : (station ? station.freq : 98.5);
+        if (isNativeHwRadioAvailable()) {
+          if (state.playing) {
+            if (window.AndroidBridge && typeof window.AndroidBridge.setRadioMute === 'function') {
+              try { window.AndroidBridge.setRadioMute(true); } catch (e) { }
+            }
+            state.playing = false;
+            state.hwRadioMuted = true;
+          } else {
+            if (!state.hwRadioActive && window.AndroidBridge && typeof window.AndroidBridge.activateHardwareRadio === 'function') {
+              try { window.AndroidBridge.activateHardwareRadio(curFreq); } catch (e) { }
+            } else if (window.AndroidBridge && typeof window.AndroidBridge.setRadioMute === 'function') {
+              try { window.AndroidBridge.setRadioMute(false); } catch (e) { }
+            }
+            state.playing = true;
+            state.hwRadioActive = true;
+            state.hwRadioMuted = false;
+          }
+        } else if (state.playing) {
           try { joyAudio.pause(); } catch (e) { }
           state.playing = false;
         } else {
           if (window.AndroidBridge && typeof window.AndroidBridge.tuneRadio === 'function') {
-            try { window.AndroidBridge.tuneRadio(station ? station.freq : 98.1); } catch (e) { }
+            try { window.AndroidBridge.tuneRadio(curFreq); } catch (e) { }
           }
           if (station && station.streamUrl) {
             if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -20923,6 +21059,9 @@
       if (window.AndroidBridge && typeof window.AndroidBridge.setMasterVolume === 'function') {
         try { window.AndroidBridge.setMasterVolume(state.vol); } catch (e) { }
       }
+      if (state.audioMode === 'radio' && state.hwRadioActive && window.AndroidBridge && typeof window.AndroidBridge.setRadioMute === 'function') {
+        try { window.AndroidBridge.setRadioMute(state.muted); state.hwRadioMuted = state.muted; } catch (e) { }
+      }
       renderAll();
       enqueueNotification({
         type: 'volume',
@@ -20938,6 +21077,9 @@
       window._volWriteLockUntil = Date.now() + 1800;
       if (window.AndroidBridge && typeof window.AndroidBridge.setMasterVolume === 'function') {
         try { window.AndroidBridge.setMasterVolume(state.vol); } catch (e) { }
+      }
+      if (state.audioMode === 'radio' && state.hwRadioActive && state.hwRadioMuted !== state.muted && window.AndroidBridge && typeof window.AndroidBridge.setRadioMute === 'function') {
+        try { window.AndroidBridge.setRadioMute(state.muted); state.hwRadioMuted = state.muted; } catch (e) { }
       }
       renderAll();
       enqueueNotification({
@@ -21819,10 +21961,29 @@
 
       // Populate Radio Stage
       document.getElementById('radio-big-freq').textContent = activeFreq;
-      document.getElementById('radio-station-title').textContent = state.customFreq !== null
-        ? ('Sintonía Manual · ' + lookupKnownStationName(parseFloat(activeFreq)) + ' (' + activeFreq + ' MHz)')
-        : `${curSt.name} · ${curSt.sub}`;
-      document.getElementById('radio-genre-tag').textContent = state.customFreq !== null ? 'Banda FM' : curSt.genre;
+      const rdsBadge = document.getElementById('radio-status-badge');
+      if (rdsBadge) {
+        if (state.hwRadioActive) {
+          if (state.hwRadioMuted) {
+            rdsBadge.textContent = 'FM EN PAUSA · HCN';
+          } else if (state.hwRadioRdsName) {
+            rdsBadge.textContent = (state.hwRadioStereo ? 'FM STEREO' : 'FM') + ' · RDS';
+          } else {
+            rdsBadge.textContent = (state.hwRadioStereo ? 'FM STEREO' : 'FM MONO') + ' · HCN NATIVO';
+          }
+        } else {
+          rdsBadge.textContent = 'FM STEREO · RDS';
+        }
+      }
+      const radioTitleText = state.hwRadioRdsName
+        ? (state.hwRadioRdsName + (state.hwRadioRdsText ? (' · ' + state.hwRadioRdsText) : (' · ' + activeFreq + ' MHz')))
+        : (state.customFreq !== null
+          ? ('Sintonía Manual · ' + lookupKnownStationName(parseFloat(activeFreq)) + ' (' + activeFreq + ' MHz)')
+          : `${curSt.name} · ${curSt.sub}`);
+      document.getElementById('radio-station-title').textContent = radioTitleText;
+      document.getElementById('radio-genre-tag').textContent = state.hwRadioRdsText
+        ? state.hwRadioRdsText
+        : (state.customFreq !== null ? (state.hwRadioActive ? 'Sintonizador HCN' : 'Banda FM') : curSt.genre);
       document.getElementById('radio-dial-needle').style.left = pctFreq + '%';
       document.getElementById('radio-dial-glow').style.left = pctFreq + '%';
 
