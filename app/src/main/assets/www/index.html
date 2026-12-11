@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.12 -->
-  <title>JoyOS Production v1.1.12 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.13 -->
+  <title>JoyOS Production v1.1.13 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -5103,7 +5103,7 @@
 
     .joy-sys-pre {
       margin-top: 12px;
-      max-height: 150px;
+      max-height: 270px;
       overflow: auto;
       padding: 10px 12px;
       border-radius: 14px;
@@ -7805,7 +7805,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.12</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.13</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -8314,7 +8314,7 @@
                   class="pressable px-3 py-1 rounded-full text-xs font-semibold transition-all">
                   Bluetooth
                 </button>
-                <button onclick="setAudioMode('radio')" id="home-src-radio"
+                <button onclick="setAudioMode('radio', true)" id="home-src-radio"
                   class="pressable px-3 py-1 rounded-full text-xs font-semibold transition-all">
                   Radio FM
                 </button>
@@ -8843,7 +8843,7 @@
                 </svg>
                 <span>Bluetooth</span>
               </button>
-              <button onclick="closeMusicMoreMenu(); setAudioMode('radio')" id="music-tab-radio"
+              <button onclick="closeMusicMoreMenu(); setAudioMode('radio', true)" id="music-tab-radio"
                 class="pressable px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all">
                 <svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="2" />
@@ -9067,6 +9067,11 @@
                     class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-[var(--accent)] font-semibold flex items-center gap-1.5"
                     title="Abrir sintonizador físico de fábrica">
                     <span>Radio de Fábrica ↗</span>
+                  </button>
+                  <button type="button" id="radio-inspect-oem-btn" onclick="openRadioOemInspector()"
+                    class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-amber-400 font-semibold flex items-center gap-1"
+                    title="Ver paquete, servicios y receivers de la Radio de fábrica para integración MCU">
+                    <span>Inspeccionar Radio OEM</span>
                   </button>
                   <button onclick="stepRadioFreq(-0.1)"
                     class="pressable px-3 py-1 rounded-xl bg-current/5 border border-[var(--line)] text-xs font-semibold tabular-nums hover:border-[var(--accent)]">
@@ -11355,7 +11360,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.12';
+    const JOYOS_VERSION = '1.1.13';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12626,7 +12631,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.12',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.13',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -16398,6 +16403,7 @@
           { t: 'info', l: 'Trama USB TPMS raw (hex)', v: 'Toca Escanear' },
           { t: 'info', l: 'Estado OBD2 (Vgate iCar Pro)', v: 'Toca Escanear' },
           { t: 'info', l: 'App Bluetooth OEM detectada', v: 'Toca Escanear' },
+          { t: 'info', l: 'App Radio OEM detectada', v: 'Toca Escanear' },
           { t: 'info', l: 'WebView / Resolución real', v: 'Calculando...' },
           { t: 'info', l: 'Último evento AVRCP / Audio BT', v: 'Esperando stream A2DP' },
           { t: 'act', l: 'Copiar reporte de diagnóstico REA', b: 'Copiar', d: 'Genera y copia un diagnóstico técnico completo de JoyOS' },
@@ -16476,6 +16482,9 @@
       }
       if (typeof data.oemBtApp === 'string') {
         setAjCatInfo('info_hw', 'App Bluetooth OEM detectada', data.oemBtApp || 'Ajustes Bluetooth Android (sin app OEM)');
+      }
+      if (typeof data.oemRadioApp === 'string') {
+        setAjCatInfo('info_hw', 'App Radio OEM detectada', data.oemRadioApp || 'No detectada');
       }
       const uaMatch = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.match(/Chrome\/([\d.]+)/) : null;
       const chromeVer = uaMatch ? uaMatch[1] : 'N/A';
@@ -16614,6 +16623,84 @@
       return lines.join('\n');
     }
 
+    function formatReaCompactSummary(data) {
+      if (!data || typeof data !== 'object') return 'Sin datos de hardware OEM (ejecuta en la tablet del carro).';
+      const lines = [];
+      lines.push('MODEL: ' + (data.model || '--') + ' | BOARD: ' + (data.board || '--'));
+      lines.push('DISPLAY: ' + (data.display || '--'));
+      const mcu = data.properties ? (data.properties['sys.mcu.version'] || data.properties['persist.sys.mcu.version'] || data.properties['ro.custom.build.version'] || '') : '';
+      if (mcu) lines.push('MCU: ' + mcu);
+      lines.push('RADIO OEM: ' + (data.oemRadioApp || 'No detectada'));
+      lines.push('BT OEM: ' + (data.oemBtApp || 'No detectada'));
+      const nodes = Array.isArray(data.hardwareNodes) ? data.hardwareNodes : [];
+      if (nodes.length) {
+        lines.push('NODOS: ' + nodes.map(function (n) { return n.path + (n.writable ? '(rw)' : (n.readable ? '(r)' : '')); }).join(', '));
+      }
+      const probes = Array.isArray(data.radioProbe) ? data.radioProbe : [];
+      if (probes.length) {
+        lines.push('');
+        lines.push('=== RADIO & MCU PROBE (' + probes.length + ') ===');
+        probes.forEach(function (p) {
+          lines.push('• ' + p.package + (p.sharedUserId ? (' [uid:' + p.sharedUserId + ']') : ''));
+          if (p.apkPath) lines.push('  apk: ' + p.apkPath);
+          if (Array.isArray(p.services) && p.services.length) {
+            lines.push('  svc: ' + p.services.join(', '));
+          }
+          if (Array.isArray(p.receivers) && p.receivers.length) {
+            lines.push('  rcv: ' + p.receivers.join(', '));
+          }
+          if (Array.isArray(p.activities) && p.activities.length) {
+            lines.push('  act: ' + p.activities.join(', '));
+          }
+        });
+      }
+      const rSvcs = Array.isArray(data.runningServices) ? data.runningServices : [];
+      if (rSvcs.length) {
+        lines.push('');
+        lines.push('=== RUNNING SVCS (' + rSvcs.length + ') ===');
+        rSvcs.slice(0, 12).forEach(function (s) {
+          lines.push('• ' + s.package + '/' + s.service);
+        });
+      }
+      return lines.join('\n');
+    }
+
+    function openReaRadioViewer(data) {
+      const summary = formatReaCompactSummary(data);
+      const canShare = !!(window.AndroidBridge && typeof window.AndroidBridge.shareReaReportFile === 'function');
+      showJoySysDialog({
+        title: '🔬 Reporte REA · Radio y MCU OEM',
+        msg: 'Toma una foto a este cuadro o toca "Compartir JSON" (también guardado en Descargas/JoyOS_REA_Report.json):',
+        preText: summary,
+        extraLabel: canShare ? 'Compartir JSON ↗' : '',
+        onExtra: canShare ? function () {
+          try { window.AndroidBridge.shareReaReportFile(); } catch (e) { }
+        } : null,
+        confirmLabel: 'Copiar texto',
+        cancelLabel: 'Cerrar',
+        onConfirm: function () {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(summary);
+            }
+          } catch (e) { }
+          showJoyToast('Reporte REA copiado', 'Guardado también en Descargas/JoyOS_REA_Report.json', 'ok');
+        }
+      });
+    }
+
+    function openRadioOemInspector() {
+      if (window.AndroidBridge && typeof window.AndroidBridge.inspectOemHardware === 'function') {
+        try {
+          const data = JSON.parse(window.AndroidBridge.inspectOemHardware() || '{}');
+          applyNativeHardwareJsonToInfo(data);
+          openReaRadioViewer(data);
+          return;
+        } catch (e) { }
+      }
+      openReaRadioViewer(null);
+    }
+
     function runReaHardwareInspector(btnEl, xItem) {
       if (btnEl) btnEl.textContent = 'Escaneando...';
       updateMoreSystemReadouts();
@@ -16639,6 +16726,7 @@
             tagClass: 'text-[11px] font-semibold text-emerald-400 pl-1',
             targetTab: 'settings'
           });
+          openReaRadioViewer(data);
           return;
         } catch (e) {
           console.warn('REA inspect error:', e);
@@ -18936,7 +19024,7 @@
       }
     }
 
-    function setAudioMode(mode) {
+    function setAudioMode(mode, launchNativeRadio) {
       state.audioMode = mode;
       if (mode === 'bt') {
         state._explicitBtFocus = true;
@@ -18948,6 +19036,19 @@
         }
       } else if (mode === 'radio') {
         state._explicitBtFocus = false;
+        try { joyAudio.pause(); } catch (e) { }
+        state.playing = false;
+        if (window.AndroidBridge && typeof window.AndroidBridge.sendMediaKeyEvent === 'function') {
+          try { window.AndroidBridge.sendMediaKeyEvent('pause'); } catch (e) { }
+        }
+        if (launchNativeRadio && window.AndroidBridge && typeof window.AndroidBridge.openNativeRadio === 'function') {
+          try {
+            const opened = !!window.AndroidBridge.openNativeRadio();
+            if (opened) {
+              showJoyToast('Radio FM de Fábrica', 'Bluetooth pausado · Abriendo sintonizador físico del carro', 'info');
+            }
+          } catch (e) { }
+        }
       }
       renderAll();
     }
