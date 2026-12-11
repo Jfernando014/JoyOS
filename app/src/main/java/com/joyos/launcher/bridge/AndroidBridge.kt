@@ -1576,39 +1576,92 @@ class AndroidBridge(
         }
     }
 
+    private fun findOemRadioComponent(): ComponentName? {
+        return try {
+            val radioPkgs = listOf(
+                "com.clw.fmam",
+                "com.ts.fmradio",
+                "com.xyauto.radio",
+                "com.xygala.radio",
+                "com.autochips.fmradio",
+                "com.android.fmradio",
+                "com.microntek.fmradio",
+                "com.forfan.fmradio",
+                "com.syu.radio",
+                "com.qf.radio",
+                "com.wj.radio",
+                "com.zxdz.radio",
+                "com.ww.fmradio",
+                "com.tw.radio",
+                "com.sds.radio",
+                "com.hcn.radio",
+                "com.nwd.radio",
+                "com.jancar.radio",
+                "com.winca.radio",
+                "com.atc.radio",
+                "com.car.radio",
+                "com.autonavi.radio"
+            )
+            for (pkg in radioPkgs) {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch?.component != null) return launch.component
+            }
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val activities = packageManager.queryIntentActivities(mainIntent, 0)
+            var best: ComponentName? = null
+            var bestScore = 0
+            for (ri in activities) {
+                val ai = ri.activityInfo ?: continue
+                val pkg = ai.packageName ?: continue
+                if (pkg == context.packageName) continue
+                val cls = ai.name ?: ""
+                val label = try { ri.loadLabel(packageManager)?.toString()?.trim() ?: "" } catch (_: Throwable) { "" }
+                val lowPkg = pkg.lowercase(Locale.ROOT)
+                val lowCls = cls.lowercase(Locale.ROOT)
+                val lowLbl = label.lowercase(Locale.ROOT)
+                // Skip third-party online radio streaming apps when looking for hardware FM tuner
+                if (lowPkg.contains("tunein") || lowPkg.contains("spotify") || lowPkg.contains("iheart") || lowPkg.contains("myradio")) continue
+                var score = 0
+                if (lowPkg.contains("fmradio") || lowPkg.contains("fmam") || lowPkg.endsWith(".radio") || lowPkg.contains(".radio.")) score += 12
+                if (lowCls.contains("radio") || lowCls.contains("fmam") || lowCls.contains("fmactivity")) score += 8
+                if (lowLbl == "radio" || lowLbl == "fm" || lowLbl == "radio fm" || lowLbl == "fm radio" || lowLbl == "fm/am" || lowLbl == "sintonizador") score += 10
+                if (score > bestScore) {
+                    bestScore = score
+                    best = ComponentName(pkg, cls)
+                }
+            }
+            best
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     /**
-     * Finds and launches the vehicle's native stock Radio FM application.
+     * Pauses Bluetooth media cleanly and launches the vehicle's native stock FM Radio app
+     * without sending any blind frequency intents that could corrupt saved presets.
      */
     @JavascriptInterface
     fun openNativeRadio(): Boolean {
-        val radioPkgs = listOf(
-            "com.clw.fmam",
-            "com.ts.fmradio",
-            "com.xyauto.radio",
-            "com.android.fmradio",
-            "com.microntek.fmradio",
-            "com.forfan.fmradio",
-            "com.ww.fmradio",
-            "com.tw.radio",
-            "com.sds.radio",
-            "com.autonavi.radio"
-        )
-        for (pkg in radioPkgs) {
-            if (launchApp(pkg)) {
-                try { onNotifyRadioOpened?.invoke() } catch (_: Throwable) {}
+        try { sendMediaKeyEvent("pause") } catch (_: Throwable) {}
+        try { onNotifyRadioOpened?.invoke() } catch (_: Throwable) {}
+        try {
+            val comp = findOemRadioComponent()
+            if (comp != null) {
+                val intent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    component = comp
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                }
+                context.startActivity(intent)
                 return true
             }
-        }
+        } catch (_: Throwable) {}
         try {
-            val pm = context.packageManager
-            val packages = pm.getInstalledPackages(0)
+            val packages = packageManager.getInstalledPackages(0)
             for (p in packages) {
-                val pkgName = p.packageName.lowercase()
-                if ((pkgName.contains("radio") || pkgName.contains("fmradio") || pkgName.contains("fmam")) && !pkgName.contains("joyos")) {
-                    if (launchApp(p.packageName)) {
-                        try { onNotifyRadioOpened?.invoke() } catch (_: Throwable) {}
-                        return true
-                    }
+                val pkgName = p.packageName.lowercase(Locale.ROOT)
+                if ((pkgName.contains("fmradio") || pkgName.contains("fmam") || pkgName.endsWith(".radio")) && !pkgName.contains("joyos")) {
+                    if (launchApp(p.packageName)) return true
                 }
             }
         } catch (_: Throwable) {}
@@ -1690,56 +1743,20 @@ class AndroidBridge(
     }
 
     /**
-     * Sends frequency tune broadcast intents to automotive MCU radio services.
+     * Reserved for verified OEM MCU FM tuner protocol (discovered via REA Hardware Inspector).
+     * Never sprays blind generic broadcasts with guessed kHz scales that could corrupt stock FM presets.
      */
     @JavascriptInterface
     fun tuneRadio(frequency: Double): Boolean {
-        return try {
-            val freqKhz = (frequency * 1000).toInt()
-            val freqMhz = frequency.toFloat()
-            val tuneIntents = listOf(
-                Intent("com.android.fmradio.ACTION_TUNE").putExtra("frequency", freqKhz),
-                Intent("com.microntek.radio.frequency").putExtra("frequency", freqKhz),
-                Intent("com.ts.fmradio.ACTION_TUNE").putExtra("frequency", freqKhz),
-                Intent("xyauto.radio.tune").putExtra("frequency", freqMhz),
-                Intent("com.autonavi.radio.tune").putExtra("freq", freqKhz)
-            )
-            for (intent in tuneIntents) {
-                try {
-                    context.sendBroadcast(intent)
-                } catch (_: Throwable) {}
-            }
-            true
-        } catch (e: Throwable) {
-            Log.w("AndroidBridge", "Error tuning radio: ${e.message}")
-            false
-        }
+        return false
     }
 
     /**
-     * Triggers hardware FM radio station seek (up/down) on automotive MCU tuners.
+     * Reserved for verified OEM MCU FM seek protocol; does not emit blind generic broadcasts.
      */
     @JavascriptInterface
     fun seekRadio(direction: Int): Boolean {
-        return try {
-            val up = direction >= 0
-            val seekIntents = listOf(
-                Intent(if (up) "com.android.fmradio.ACTION_SEEK_UP" else "com.android.fmradio.ACTION_SEEK_DOWN"),
-                Intent("com.ts.fmradio.ACTION_SEEK").putExtra("direction", if (up) 1 else -1),
-                Intent("com.microntek.radio.seek").putExtra("direction", if (up) 1 else -1),
-                Intent("xyauto.radio.seek").putExtra("dir", if (up) 1 else -1),
-                Intent("com.autochips.fmradio.intent.action.SEEK").putExtra("seek_up", up)
-            )
-            for (intent in seekIntents) {
-                try {
-                    context.sendBroadcast(intent)
-                } catch (_: Throwable) {}
-            }
-            true
-        } catch (e: Throwable) {
-            Log.w("AndroidBridge", "Error seeking radio: ${e.message}")
-            false
-        }
+        return false
     }
 
     /**

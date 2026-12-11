@@ -8314,7 +8314,7 @@
                   class="pressable px-3 py-1 rounded-full text-xs font-semibold transition-all">
                   Bluetooth
                 </button>
-                <button onclick="setAudioMode('radio')" id="home-src-radio"
+                <button onclick="setAudioMode('radio', true)" id="home-src-radio"
                   class="pressable px-3 py-1 rounded-full text-xs font-semibold transition-all">
                   Radio FM
                 </button>
@@ -8843,7 +8843,7 @@
                 </svg>
                 <span>Bluetooth</span>
               </button>
-              <button onclick="closeMusicMoreMenu(); setAudioMode('radio')" id="music-tab-radio"
+              <button onclick="closeMusicMoreMenu(); setAudioMode('radio', true)" id="music-tab-radio"
                 class="pressable px-4 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 transition-all">
                 <svg class="ic" style="width:14px;height:14px" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="2" />
@@ -18936,7 +18936,7 @@
       }
     }
 
-    function setAudioMode(mode) {
+    function setAudioMode(mode, launchNativeRadio) {
       state.audioMode = mode;
       if (mode === 'bt') {
         state._explicitBtFocus = true;
@@ -18948,6 +18948,19 @@
         }
       } else if (mode === 'radio') {
         state._explicitBtFocus = false;
+        try { joyAudio.pause(); } catch (e) { }
+        state.playing = false;
+        if (window.AndroidBridge && typeof window.AndroidBridge.sendMediaKeyEvent === 'function') {
+          try { window.AndroidBridge.sendMediaKeyEvent('pause'); } catch (e) { }
+        }
+        if (launchNativeRadio && window.AndroidBridge && typeof window.AndroidBridge.openNativeRadio === 'function') {
+          try {
+            const opened = !!window.AndroidBridge.openNativeRadio();
+            if (opened) {
+              showJoyToast('Radio FM de Fábrica', 'Bluetooth pausado · Abriendo sintonizador físico del carro', 'info');
+            }
+          } catch (e) { }
+        }
       }
       renderAll();
     }
