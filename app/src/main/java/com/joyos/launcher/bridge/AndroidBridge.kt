@@ -3271,13 +3271,20 @@ class AndroidBridge(
             val oemPackages = JSONArray()
             val allPkgs = try { packageManager.getInstalledPackages(0) } catch (_: Throwable) { emptyList() }
             val keywords = listOf(
-                "autochips", "xyauto", "ts.", "fyt", "microntek", "radio", "fmradio",
-                "bt", "bluetooth", "goc", "a2dp", "avrcp", "sound", "mcu", "canbus",
-                "zlink", "tlink", "carplay", "wj", "atc"
+                "autochips", "xyauto", "xygala", "ts.", "fyt", "microntek", "radio", "fmradio",
+                "fmam", "clw", "hcn", "nwd", "syu", "forfan", "jancar", "qf", "tw.", "mainui",
+                "carservice", "source", "bt", "bluetooth", "goc", "a2dp", "avrcp", "sound", "mcu",
+                "canbus", "zlink", "tlink", "carplay", "wj", "atc"
             )
+            val probeTargets = linkedSetOf<String>()
+            val detectedRadioComp = findOemRadioComponent()
+            val detectedBtComp = findOemBluetoothComponent()
+            detectedRadioComp?.packageName?.let { probeTargets.add(it) }
+            detectedBtComp?.packageName?.let { probeTargets.add(it) }
+
             for (pkgInfo in allPkgs) {
                 val pkgName = pkgInfo.packageName ?: continue
-                val lower = pkgName.lowercase()
+                val lower = pkgName.lowercase(Locale.ROOT)
                 if (keywords.any { lower.contains(it) }) {
                     val label = try {
                         pkgInfo.applicationInfo?.loadLabel(packageManager)?.toString() ?: pkgName
@@ -3288,9 +3295,49 @@ class AndroidBridge(
                         put("label", label)
                         put("enabled", enabled)
                     })
+                    if (pkgName != context.packageName && (lower.contains("radio") || lower.contains("fm") ||
+                        lower.contains("mcu") || lower.contains("mainui") || lower.contains("clw") ||
+                        lower.contains("xyauto") || lower.contains("autochips") || lower.contains("hcn") ||
+                        lower.contains("carservice") || lower.contains("source") || lower.contains("ts.") ||
+                        lower.contains("syu") || lower.contains("wj") || lower.contains("atc"))
+                    ) {
+                        probeTargets.add(pkgName)
+                    }
                 }
             }
             result.put("oemPackages", oemPackages)
+
+            // 2b. Deep Radio & MCU component probe (services, receivers, activities, sharedUserId, apkPath)
+            val radioProbe = JSONArray()
+            val compFlags = PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+            for (targetPkg in probeTargets.take(24)) {
+                try {
+                    @Suppress("DEPRECATION")
+                    val pi = packageManager.getPackageInfo(targetPkg, compFlags)
+                    val svcsArr = JSONArray()
+                    pi.services?.forEach { s ->
+                        svcsArr.put(if (s.exported) "${s.name}[exp]" else s.name)
+                    }
+                    val rcvsArr = JSONArray()
+                    pi.receivers?.forEach { r ->
+                        rcvsArr.put(if (r.exported) "${r.name}[exp]" else r.name)
+                    }
+                    val actsArr = JSONArray()
+                    pi.activities?.take(4)?.forEach { a ->
+                        actsArr.put(if (a.exported) "${a.name}[exp]" else a.name)
+                    }
+                    radioProbe.put(JSONObject().apply {
+                        put("package", targetPkg)
+                        put("version", pi.versionName ?: "")
+                        put("sharedUserId", pi.sharedUserId ?: "")
+                        put("apkPath", pi.applicationInfo?.sourceDir ?: "")
+                        put("services", svcsArr)
+                        put("receivers", rcvsArr)
+                        put("activities", actsArr)
+                    })
+                } catch (_: Throwable) {}
+            }
+            result.put("radioProbe", radioProbe)
 
             // 3. Probe serial / MCU / FM hardware nodes (/dev/ttyMT*, /dev/ttyS*, /dev/fm)
             val serialNodes = JSONArray()
@@ -3310,7 +3357,8 @@ class AndroidBridge(
             }
             result.put("hardwareNodes", serialNodes)
             result.put("btMetadata", JSONObject(getBtMusicMetadata()))
-            result.put("oemBtApp", findOemBluetoothComponent()?.flattenToShortString() ?: "")
+            result.put("oemBtApp", detectedBtComp?.flattenToShortString() ?: "")
+            result.put("oemRadioApp", detectedRadioComp?.flattenToShortString() ?: "")
             result.put("notificationListenerEnabled", JoyMediaNotificationListener.isEnabled(context))
             result.put("audioMusicActive", audioManager?.isMusicActive == true)
 
@@ -3385,16 +3433,49 @@ class AndroidBridge(
             })
 
             val outJson = result.toString()
+            val prettyJson = try { result.toString(2) } catch (_: Throwable) { outJson }
+            try {
+                File(context.cacheDir, "JoyOS_REA_Report.json").writeText(prettyJson, Charsets.UTF_8)
+            } catch (_: Throwable) {}
             try {
                 val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 if (dl != null && (dl.exists() || dl.mkdirs()) && dl.canWrite()) {
-                    File(dl, "JoyOS_REA_Report.json").writeText(result.toString(2), Charsets.UTF_8)
+                    File(dl, "JoyOS_REA_Report.json").writeText(prettyJson, Charsets.UTF_8)
                 }
             } catch (_: Throwable) {}
             outJson
         } catch (e: Throwable) {
             Log.w("AndroidBridge", "Error in inspectOemHardware: ${e.message}")
             "{\"model\":\"ZXDZ_01\",\"error\":\"${e.message}\"}"
+        }
+    }
+
+    /**
+     * Shares the generated `JoyOS_REA_Report.json` via Android's native share sheet using FileProvider.
+     */
+    @JavascriptInterface
+    fun shareReaReportFile(): Boolean {
+        return try {
+            val cacheFile = File(context.cacheDir, "JoyOS_REA_Report.json")
+            if (!cacheFile.exists() || cacheFile.length() < 10L) {
+                inspectOemHardware()
+            }
+            if (!cacheFile.exists()) return false
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", cacheFile)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "JoyOS REA Hardware & Radio Report")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Compartir reporte REA de JoyOS").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        } catch (e: Throwable) {
+            Log.w("AndroidBridge", "Error sharing REA report: ${e.message}")
+            false
         }
     }
 
