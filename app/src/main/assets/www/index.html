@@ -8942,7 +8942,7 @@
 
           <!-- STAGE 1: BLUETOOTH HERO MUSIC STAGE (Coverflow + Title/Artist + Scrubber + 5 Round Controls) -->
           <div id="bt-music-stage"
-            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 min-w-0 overflow-hidden my-auto py-2">
+            class="flex flex-col items-center justify-between w-full flex-1 min-h-0 min-w-0 overflow-visible my-auto py-2">
 
             <!-- 5-CARD 3D FANNED COVERFLOW STAGE -->
             <div id="coverflow-stage" data-swipe-song="true" style="touch-action: pan-y;"
@@ -8950,8 +8950,8 @@
               <!-- Populated dynamically by renderCoverflow() -->
             </div>
 
-            <!-- Track Info & Controls Container -->
-            <div class="w-full max-w-xl min-w-0 overflow-hidden flex flex-col items-center gap-3.5 pb-2 px-4">
+            <!-- Track Info & Controls Container (overflow-visible so Play button radial glow never clips) -->
+            <div class="w-full max-w-xl min-w-0 overflow-visible flex flex-col items-center gap-3.5 pb-2 px-4">
 
               <!-- Song Title & Artist (strict invisible horizontal bounds so long titles never clip off tablet edges) -->
               <div class="text-center select-none w-full min-w-0 overflow-hidden px-3" style="width: 100%; max-width: 560px; overflow: hidden;">
