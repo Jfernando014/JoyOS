@@ -16449,14 +16449,24 @@
 
     function applyNativeHardwareJsonToInfo(data) {
       if (!data || typeof data !== 'object') return;
-      const pkgs = Array.isArray(data.oemPackages) ? data.oemPackages : [];
+      const rawPkgs = Array.isArray(data.oemPackages) ? data.oemPackages : [];
+      const pkgs = rawPkgs.filter(function (p) {
+        const pn = p && p.package ? String(p.package).toLowerCase() : '';
+        return pn && pn.indexOf('.auto.theme.') === -1 && pn.indexOf('.theme.') === -1 && pn.indexOf('autotheme') === -1;
+      });
+      const previewNames = pkgs.slice(0, 4).map(function (p) {
+        const shortPkg = String(p.package || '').split('.').pop();
+        return (p.label && String(p.label).length <= 18 && String(p.label).indexOf('com.') !== 0) ? p.label : shortPkg;
+      }).filter(Boolean);
+      const extraCnt = Math.max(0, pkgs.length - previewNames.length);
+      const compactDesc = pkgs.length > 0
+        ? (previewNames.join(' · ') + (extraCnt > 0 ? (' (+' + extraCnt + ' más · toca Escanear para ver todos)') : ''))
+        : 'Estándar Android (toca Escanear para detalle)';
       setAjCatInfo(
         'info_hw',
         'Paquetes OEM detectados',
-        pkgs.length > 0
-          ? `${pkgs.length} activos (${pkgs.slice(0, 3).map(p => p.package.split('.').pop()).join(', ')})`
-          : 'Estándar Android',
-        pkgs.map(p => `${p.label} [${p.package}]`).join(' · ')
+        pkgs.length > 0 ? (pkgs.length + ' módulos OEM') : 'Estándar Android',
+        compactDesc
       );
       const nodes = Array.isArray(data.hardwareNodes) ? data.hardwareNodes : [];
       setAjCatInfo('info_hw', 'Nodos serie MCU / FM', nodes.length > 0 ? nodes.map(n => n.path).join(', ') : 'Control vía Broadcast MCU');

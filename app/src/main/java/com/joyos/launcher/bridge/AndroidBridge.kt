@@ -1065,6 +1065,20 @@ class AndroidBridge(
     @JavascriptInterface
     fun openNativeBtMusic(): Boolean {
         try {
+            val directBtMusicTargets = listOf(
+                ComponentName("com.autochips.bluetooth", "com.autochips.bluetooth.BtMusicActivity"),
+                ComponentName("com.clw.btmusic", "com.clw.btmusic.MainActivity")
+            )
+            for (comp in directBtMusicTargets) {
+                try {
+                    val direct = Intent().setComponent(comp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val ri = packageManager.resolveActivity(direct, 0)
+                    if (ri?.activityInfo?.exported == true && ri.activityInfo.enabled) {
+                        context.startActivity(direct)
+                        return true
+                    }
+                } catch (_: Throwable) {}
+            }
             val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
             @Suppress("DEPRECATION")
             val activities = packageManager.queryIntentActivities(intent, 0)
@@ -1579,6 +1593,7 @@ class AndroidBridge(
     private fun findOemRadioComponent(): ComponentName? {
         return try {
             val radioPkgs = listOf(
+                "com.hcn.autoradio",
                 "com.clw.fmam",
                 "com.ts.fmradio",
                 "com.xyauto.radio",
@@ -1606,6 +1621,11 @@ class AndroidBridge(
                 val launch = packageManager.getLaunchIntentForPackage(pkg)
                 if (launch?.component != null) return launch.component
             }
+            try {
+                val hcnComp = ComponentName("com.hcn.autoradio", "com.hcn.autoradio.RadioMain")
+                val ri = packageManager.resolveActivity(Intent().setComponent(hcnComp), 0)
+                if (ri?.activityInfo?.exported == true && ri.activityInfo.enabled) return hcnComp
+            } catch (_: Throwable) {}
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val activities = packageManager.queryIntentActivities(mainIntent, 0)
             var best: ComponentName? = null
@@ -1716,6 +1736,7 @@ class AndroidBridge(
         } catch (_: Throwable) {}
 
         val eqPkgs = listOf(
+            "com.hcn.autoeq",
             "com.xyauto.eq",
             "com.ts.eq",
             "com.autochips.eq",
@@ -2072,6 +2093,7 @@ class AndroidBridge(
     fun openCarVehicleSettings(): Boolean {
         return try {
             val knownCarPkgs = listOf(
+                "com.hcn.autosetting",
                 "com.xyauto.carsetting", "com.xygala.carsetting", "com.ts.carsetting",
                 "com.autochips.carsetting", "com.qf.carsetting", "com.wj.carsetting",
                 "com.syu.carset", "com.tw.carsetting", "com.forfan.carsetting",
@@ -3267,8 +3289,9 @@ class AndroidBridge(
             }
             result.put("properties", propsObj)
 
-            // 2. Discover installed OEM / MCU / Radio / BT / CarPlay packages
+            // 2. Discover installed OEM / MCU / Radio / BT / CarPlay packages (excluding static theme skins)
             val oemPackages = JSONArray()
+            var hiddenThemeCount = 0
             val allPkgs = try { packageManager.getInstalledPackages(0) } catch (_: Throwable) { emptyList() }
             val keywords = listOf(
                 "autochips", "xyauto", "xygala", "ts.", "fyt", "microntek", "radio", "fmradio",
@@ -3285,6 +3308,10 @@ class AndroidBridge(
             for (pkgInfo in allPkgs) {
                 val pkgName = pkgInfo.packageName ?: continue
                 val lower = pkgName.lowercase(Locale.ROOT)
+                if (lower.contains(".auto.theme.") || lower.contains(".theme.") || lower.contains("autotheme")) {
+                    hiddenThemeCount++
+                    continue
+                }
                 if (keywords.any { lower.contains(it) }) {
                     val label = try {
                         pkgInfo.applicationInfo?.loadLabel(packageManager)?.toString() ?: pkgName
@@ -3306,6 +3333,7 @@ class AndroidBridge(
                 }
             }
             result.put("oemPackages", oemPackages)
+            result.put("hiddenThemeCount", hiddenThemeCount)
 
             // 2b. Deep Radio & MCU component probe (services, receivers, activities, sharedUserId, apkPath)
             val radioProbe = JSONArray()
