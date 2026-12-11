@@ -29,6 +29,8 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.StatFs
 import android.os.SystemClock
 import android.provider.Settings
@@ -104,6 +106,13 @@ class AndroidBridge(
     private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
     private val onResetBluetoothStack: (() -> String)? = null,
     private val onRecoverBtAudio: (() -> String)? = null,
+    private val isHardwareRadioSupportedFn: (() -> Boolean)? = null,
+    private val onActivateHardwareRadio: ((Double) -> String)? = null,
+    private val onStopHardwareRadio: (() -> Boolean)? = null,
+    private val onTuneHardwareRadio: ((Double) -> Boolean)? = null,
+    private val onSeekHardwareRadio: ((Int) -> Boolean)? = null,
+    private val onSetHardwareRadioMute: ((Boolean) -> Boolean)? = null,
+    private val onGetHardwareRadioStatus: (() -> String)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
     private val onDialCallAction: ((String) -> Boolean)? = null
@@ -991,6 +1000,11 @@ class AndroidBridge(
     @JavascriptInterface
     fun activateBtAudioSink(): Boolean {
         return try {
+            val wasHardwareFmActive = try {
+                onStopHardwareRadio?.invoke() == true
+            } catch (_: Throwable) {
+                false
+            }
             audioManager?.let { am ->
                 try {
                     @Suppress("DEPRECATION")
@@ -1034,7 +1048,17 @@ class AndroidBridge(
                 } catch (_: Throwable) {}
             }
             try { onFocusBtAudioSink?.invoke() } catch (_: Throwable) {}
-            try { onEnsureOemBtRouted?.invoke(false) } catch (_: Throwable) {}
+            if (wasHardwareFmActive) {
+                try {
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        try { onEnsureOemBtRouted?.invoke(true) } catch (_: Throwable) {}
+                    }, 260L)
+                } catch (_: Throwable) {
+                    try { onEnsureOemBtRouted?.invoke(true) } catch (_: Throwable) {}
+                }
+            } else {
+                try { onEnsureOemBtRouted?.invoke(false) } catch (_: Throwable) {}
+            }
             try {
                 bluetoothAdapter?.getProfileProxy(context, object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
@@ -1065,6 +1089,20 @@ class AndroidBridge(
     @JavascriptInterface
     fun openNativeBtMusic(): Boolean {
         try {
+            val directBtMusicTargets = listOf(
+                ComponentName("com.autochips.bluetooth", "com.autochips.bluetooth.BtMusicActivity"),
+                ComponentName("com.clw.btmusic", "com.clw.btmusic.MainActivity")
+            )
+            for (comp in directBtMusicTargets) {
+                try {
+                    val direct = Intent().setComponent(comp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val ri = packageManager.resolveActivity(direct, 0)
+                    if (ri?.activityInfo?.exported == true && ri.activityInfo.enabled) {
+                        context.startActivity(direct)
+                        return true
+                    }
+                } catch (_: Throwable) {}
+            }
             val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
             @Suppress("DEPRECATION")
             val activities = packageManager.queryIntentActivities(intent, 0)
@@ -1579,6 +1617,7 @@ class AndroidBridge(
     private fun findOemRadioComponent(): ComponentName? {
         return try {
             val radioPkgs = listOf(
+                "com.hcn.autoradio",
                 "com.clw.fmam",
                 "com.ts.fmradio",
                 "com.xyauto.radio",
@@ -1606,6 +1645,11 @@ class AndroidBridge(
                 val launch = packageManager.getLaunchIntentForPackage(pkg)
                 if (launch?.component != null) return launch.component
             }
+            try {
+                val hcnComp = ComponentName("com.hcn.autoradio", "com.hcn.autoradio.RadioMain")
+                val ri = packageManager.resolveActivity(Intent().setComponent(hcnComp), 0)
+                if (ri?.activityInfo?.exported == true && ri.activityInfo.enabled) return hcnComp
+            } catch (_: Throwable) {}
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val activities = packageManager.queryIntentActivities(mainIntent, 0)
             var best: ComponentName? = null
@@ -1643,6 +1687,7 @@ class AndroidBridge(
     @JavascriptInterface
     fun openNativeRadio(): Boolean {
         try { sendMediaKeyEvent("pause") } catch (_: Throwable) {}
+        try { onStopHardwareRadio?.invoke() } catch (_: Throwable) {}
         try { onNotifyRadioOpened?.invoke() } catch (_: Throwable) {}
         try {
             val comp = findOemRadioComponent()
@@ -1716,6 +1761,7 @@ class AndroidBridge(
         } catch (_: Throwable) {}
 
         val eqPkgs = listOf(
+            "com.hcn.autoeq",
             "com.xyauto.eq",
             "com.ts.eq",
             "com.autochips.eq",
@@ -1743,20 +1789,99 @@ class AndroidBridge(
     }
 
     /**
-     * Reserved for verified OEM MCU FM tuner protocol (discovered via REA Hardware Inspector).
-     * Never sprays blind generic broadcasts with guessed kHz scales that could corrupt stock FM presets.
+     * Returns true when the head unit exposes a verified native FM tuner binder
+     * (e.g., HCN `com.hcn.autoradio.service.FMPlugService` or `android.radio.RadioPlayer`).
      */
     @JavascriptInterface
-    fun tuneRadio(frequency: Double): Boolean {
-        return false
+    fun isHardwareRadioSupported(): Boolean {
+        return try {
+            isHardwareRadioSupportedFn?.invoke() == true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     /**
-     * Reserved for verified OEM MCU FM seek protocol; does not emit blind generic broadcasts.
+     * Pauses Bluetooth media, notifies the OEM router, and activates the native HCN FM tuner
+     * without leaving JoyOS or overwriting any factory radio presets.
+     */
+    @JavascriptInterface
+    fun activateHardwareRadio(freqMhz: Double): String {
+        return try {
+            try { sendMediaKeyEvent("pause") } catch (_: Throwable) {}
+            try { onNotifyRadioOpened?.invoke() } catch (_: Throwable) {}
+            onActivateHardwareRadio?.invoke(freqMhz)
+                ?: "{\"ok\":false,\"supported\":false,\"active\":false}"
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("supported", false)
+                put("active", false)
+                put("error", e.message ?: "Error al activar radio FM")
+            }.toString()
+        }
+    }
+
+    /**
+     * Silences and releases the native HCN FM tuner so Bluetooth A2DP can cleanly reclaim audio.
+     */
+    @JavascriptInterface
+    fun stopHardwareRadio(): Boolean {
+        return try {
+            onStopHardwareRadio?.invoke() == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Mutes or unmutes the physical FM tuner hardware without unbinding.
+     */
+    @JavascriptInterface
+    fun setRadioMute(muted: Boolean): Boolean {
+        return try {
+            onSetHardwareRadioMute?.invoke(muted) == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Returns live status JSON from the native FM tuner (freqMhz, stereo, rdsName, rdsText, muted, active).
+     */
+    @JavascriptInterface
+    fun getHardwareRadioStatus(): String {
+        return try {
+            onGetHardwareRadioStatus?.invoke()
+                ?: "{\"ok\":false,\"supported\":false,\"active\":false}"
+        } catch (_: Throwable) {
+            "{\"ok\":false,\"supported\":false,\"active\":false}"
+        }
+    }
+
+    /**
+     * Tunes the verified native HCN FM tuner chip directly via `IRadioServiceAPI.gotoFreq(kHz)`.
+     * Never sprays blind generic broadcasts and never touches stock preset slots (`gotoFreqIndex`).
+     */
+    @JavascriptInterface
+    fun tuneRadio(frequency: Double): Boolean {
+        return try {
+            onTuneHardwareRadio?.invoke(frequency) == true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Seeks to the next/previous strong FM station via verified HCN `IRadioServiceAPI`.
      */
     @JavascriptInterface
     fun seekRadio(direction: Int): Boolean {
-        return false
+        return try {
+            onSeekHardwareRadio?.invoke(direction) == true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     /**
@@ -1849,9 +1974,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.13"
+            pInfo.versionName ?: "1.1.14"
         } catch (_: Throwable) {
-            "1.1.13"
+            "1.1.14"
         }
     }
 
@@ -2072,6 +2197,7 @@ class AndroidBridge(
     fun openCarVehicleSettings(): Boolean {
         return try {
             val knownCarPkgs = listOf(
+                "com.hcn.autosetting",
                 "com.xyauto.carsetting", "com.xygala.carsetting", "com.ts.carsetting",
                 "com.autochips.carsetting", "com.qf.carsetting", "com.wj.carsetting",
                 "com.syu.carset", "com.tw.carsetting", "com.forfan.carsetting",
@@ -3267,8 +3393,9 @@ class AndroidBridge(
             }
             result.put("properties", propsObj)
 
-            // 2. Discover installed OEM / MCU / Radio / BT / CarPlay packages
+            // 2. Discover installed OEM / MCU / Radio / BT / CarPlay packages (excluding static theme skins)
             val oemPackages = JSONArray()
+            var hiddenThemeCount = 0
             val allPkgs = try { packageManager.getInstalledPackages(0) } catch (_: Throwable) { emptyList() }
             val keywords = listOf(
                 "autochips", "xyauto", "xygala", "ts.", "fyt", "microntek", "radio", "fmradio",
@@ -3285,6 +3412,10 @@ class AndroidBridge(
             for (pkgInfo in allPkgs) {
                 val pkgName = pkgInfo.packageName ?: continue
                 val lower = pkgName.lowercase(Locale.ROOT)
+                if (lower.contains(".auto.theme.") || lower.contains(".theme.") || lower.contains("autotheme")) {
+                    hiddenThemeCount++
+                    continue
+                }
                 if (keywords.any { lower.contains(it) }) {
                     val label = try {
                         pkgInfo.applicationInfo?.loadLabel(packageManager)?.toString() ?: pkgName
@@ -3306,6 +3437,7 @@ class AndroidBridge(
                 }
             }
             result.put("oemPackages", oemPackages)
+            result.put("hiddenThemeCount", hiddenThemeCount)
 
             // 2b. Deep Radio & MCU component probe (services, receivers, activities, sharedUserId, apkPath)
             val radioProbe = JSONArray()
@@ -3359,6 +3491,7 @@ class AndroidBridge(
             result.put("btMetadata", JSONObject(getBtMusicMetadata()))
             result.put("oemBtApp", detectedBtComp?.flattenToShortString() ?: "")
             result.put("oemRadioApp", detectedRadioComp?.flattenToShortString() ?: "")
+            result.put("hwRadioSupported", isHardwareRadioSupported())
             result.put("notificationListenerEnabled", JoyMediaNotificationListener.isEnabled(context))
             result.put("audioMusicActive", audioManager?.isMusicActive == true)
 

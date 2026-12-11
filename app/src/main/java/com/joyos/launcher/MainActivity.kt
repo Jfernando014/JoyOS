@@ -51,6 +51,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.joyos.launcher.bridge.AndroidBridge
 import com.joyos.launcher.services.GpsTelemetryManager
+import com.joyos.launcher.services.HcnRadioController
 import com.joyos.launcher.services.JoyAudioDspEngine
 import com.joyos.launcher.services.JoyHardwareOptimizer
 import com.joyos.launcher.services.JoyMediaArtworkHelper
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var otaManager: OtaUpdateManager
     private lateinit var hardwareOptimizer: JoyHardwareOptimizer
     private lateinit var oemBtRouter: OemBluetoothRouter
+    private lateinit var hcnRadioController: HcnRadioController
 
     @Volatile
     private var hotTempThresholdC: Int = 104
@@ -234,10 +236,30 @@ class MainActivity : ComponentActivity() {
             onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
             onResetBluetoothStack = { resetBluetoothStackFromUi() },
             onRecoverBtAudio = { recoverBtAudioRouteFromUi() },
+            isHardwareRadioSupportedFn = { hcnRadioController.isSupported() },
+            onActivateHardwareRadio = { freqMhz -> hcnRadioController.activateFm(freqMhz).toString() },
+            onStopHardwareRadio = { hcnRadioController.deactivateFm() },
+            onTuneHardwareRadio = { freqMhz -> hcnRadioController.tuneMhz(freqMhz) },
+            onSeekHardwareRadio = { dir -> hcnRadioController.seek(dir) },
+            onSetHardwareRadioMute = { muted -> hcnRadioController.setMute(muted) },
+            onGetHardwareRadioStatus = { hcnRadioController.getStatusJson().toString() },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
             onDialCallAction = { number -> dialBtHfpCall(number) }
         )
+
+        hcnRadioController = HcnRadioController(applicationContext) { radioJson ->
+            runOnUiThread {
+                try {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "if (typeof window.onHardwareRadioEvent === 'function') window.onHardwareRadioEvent($radioJson);",
+                            null
+                        )
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
 
         oemBtRouter = OemBluetoothRouter(
             activity = this,
@@ -2391,6 +2413,7 @@ class MainActivity : ComponentActivity() {
         try { obdManager.stop() } catch (_: Throwable) {}
         try { tpmsReceiver.unregister() } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
+        try { hcnRadioController.release() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnCallNotificationCallback(null) } catch (_: Throwable) {}
         try { unregisterMediaControllerCallbacks() } catch (_: Throwable) {}
@@ -2530,7 +2553,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.13"
+                        userAgentString = "$baseUa JoyOS/1.1.14"
                     }
                 } catch (_: Throwable) {}
             }

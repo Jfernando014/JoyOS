@@ -62,7 +62,7 @@ class OemBluetoothRouter(
         private const val TX_BT_MODE = 16
 
         private val OTHER_MCU_SOURCE_HINTS = listOf(
-            "fmradio", "fmam", ".radio", ".aux", "avin", "dvdplayer", "backcar"
+            "autoradio", "fmradio", "fmam", ".radio", ".aux", "avin", "dvdplayer", "backcar"
         )
         private val CAMERA_OR_CALL_HINTS = listOf(
             "backcar", "avin", "camera", "dvr", "btphone", "incallui", "dialer"
@@ -226,8 +226,7 @@ class OemBluetoothRouter(
         val joyTaskId = try { activity.taskId } catch (_: Throwable) { -1 }
 
         return try {
-            val launchIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
+            val launchIntent = Intent().apply {
                 component = targetComp
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -283,6 +282,19 @@ class OemBluetoothRouter(
         btActivitySearched = true
         return try {
             val pm = appCtx.packageManager
+            val directKnown = listOf(
+                ComponentName("com.autochips.bluetooth", "com.autochips.bluetooth.BtMusicActivity"),
+                ComponentName("com.clw.btmusic", "com.clw.btmusic.MainActivity")
+            )
+            for (comp in directKnown) {
+                try {
+                    val ri = pm.resolveActivity(Intent().setComponent(comp), 0)
+                    if (ri?.activityInfo?.exported == true && ri.activityInfo.enabled) {
+                        cachedBtActivity = comp
+                        return comp
+                    }
+                } catch (_: Throwable) {}
+            }
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val list = pm.queryIntentActivities(mainIntent, 0)
             var best: ComponentName? = null
