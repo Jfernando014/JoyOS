@@ -61,6 +61,7 @@ import com.joyos.launcher.services.JoyMediaNotificationListener
 import com.joyos.launcher.services.ObdBleManager
 import com.joyos.launcher.services.OemBluetoothRouter
 import com.joyos.launcher.services.OtaUpdateManager
+import com.joyos.launcher.services.PhoneTelemetryServer
 import com.joyos.launcher.services.TpmsUsbReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var hardwareOptimizer: JoyHardwareOptimizer
     private lateinit var oemBtRouter: OemBluetoothRouter
     private lateinit var hcnRadioController: HcnRadioController
+    private lateinit var phoneTelemetryServer: PhoneTelemetryServer
 
     @Volatile
     private var hotTempThresholdC: Int = 104
@@ -278,6 +280,8 @@ class MainActivity : ComponentActivity() {
             onSeekHardwareRadio = { dir -> hcnRadioController.seek(dir) },
             onSetHardwareRadioMute = { muted -> hcnRadioController.setMute(muted) },
             onGetHardwareRadioStatus = { hcnRadioController.getStatusJson().toString() },
+            getPhoneTelemetrySnapshot = { wifiConn -> phoneTelemetryServer.getSnapshot(wifiConn) },
+            isPhoneTelemetryServerRunning = { phoneTelemetryServer.isRunning() },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
             onDialCallAction = { number -> dialBtHfpCall(number) }
@@ -295,6 +299,27 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Throwable) {}
             }
         }
+
+        phoneTelemetryServer = PhoneTelemetryServer { snap ->
+            val payload = JSONObject().apply {
+                put("exact", snap.exact)
+                put("battery", snap.battery)
+                put("charging", snap.charging)
+                put("device", snap.deviceName)
+                put("source", snap.source)
+            }
+            runOnUiThread {
+                try {
+                    if (::webView.isInitialized) {
+                        webView.evaluateJavascript(
+                            "if (typeof window.onPhoneBatteryTelemetry === 'function') window.onPhoneBatteryTelemetry($payload);",
+                            null
+                        )
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+        phoneTelemetryServer.start()
 
         oemBtRouter = OemBluetoothRouter(
             activity = this,
@@ -2453,6 +2478,7 @@ class MainActivity : ComponentActivity() {
         try { tpmsReceiver.unregister() } catch (_: Throwable) {}
         try { oemBtRouter.stop() } catch (_: Throwable) {}
         try { hcnRadioController.release() } catch (_: Throwable) {}
+        try { phoneTelemetryServer.stop() } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnListenerReadyCallback(null) } catch (_: Throwable) {}
         try { JoyMediaNotificationListener.setOnCallNotificationCallback(null) } catch (_: Throwable) {}
         try { unregisterMediaControllerCallbacks() } catch (_: Throwable) {}
