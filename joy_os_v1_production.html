@@ -3,9 +3,9 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
-  <!-- JOYOS_PROD_VER=1.1.14 -->
-  <title>JoyOS Production v1.1.14 — Chevrolet Joy</title>
+  <meta id="joy-viewport-meta" name="viewport" content="width=1040, user-scalable=no" />
+  <!-- JOYOS_PROD_VER=1.1.15 -->
+  <title>JoyOS Production v1.1.15 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7805,7 +7805,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.14</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.15</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -7977,14 +7977,19 @@
               <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
             </svg>
 
-            <!-- Dynamic Phone + Battery % from Connected Phone -->
+            <!-- Dynamic Phone Battery Indicator (Visual fill in BT mode; exact % + ⚡ bolt via Wi-Fi endpoint) -->
             <div id="top-phone-wrap" onclick="openBluetoothDirect('phone')"
-              class="phone opacity-30 cursor-pointer transition-opacity duration-200" title="Teléfono no conectado">
-              <svg class="ic" viewBox="0 0 24 24">
-                <rect x="6" y="3" width="12" height="18" rx="2.5" />
-                <line x1="12" y1="17.5" x2="12.01" y2="17.5" />
+              class="phone opacity-30 cursor-pointer transition-opacity duration-200"
+              style="display:flex;align-items:center;gap:4px;" title="Teléfono no conectado">
+              <svg id="top-batt-svg" style="width:26px;height:15px;display:block;flex-shrink:0;" viewBox="0 0 28 16" fill="none">
+                <rect x="1.2" y="2.2" width="21.6" height="11.6" rx="2.8" stroke="currentColor" stroke-width="1.6" opacity="0.88" />
+                <rect x="23.8" y="5.4" width="2.2" height="5.2" rx="1" fill="currentColor" opacity="0.78" />
+                <rect id="top-batt-fill" x="3.2" y="4.2" width="0" height="7.6" rx="1.4" fill="#22c55e" />
               </svg>
-              <span id="top-phone-batt" class="tabular-nums">--%</span>
+              <svg id="top-batt-bolt" style="width:11px;height:13px;display:none;flex-shrink:0;margin-left:-2px;" viewBox="0 0 14 18" fill="none">
+                <path id="top-batt-bolt-path" d="M8.4 1L2.2 10h4.3L5.6 17l6.2-9H7.5L8.4 1z" fill="#22c55e" />
+              </svg>
+              <span id="top-phone-batt" style="display:none;" class="text-[11px] font-semibold tabular-nums">--%</span>
             </div>
 
             <!-- Quick More Settings Access -->
@@ -8866,76 +8871,122 @@
                   style="display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: #f59e0b;"></span>
               </button>
 
-              <!-- Overflow Submenu: USB, Canal BT, Reparar Audio, Reiniciar BT, Permiso Portadas -->
+              <!-- Context-Aware Overflow Submenu (Bluetooth options in BT mode, Radio options in Radio FM mode) -->
               <div id="music-more-menu" class="ethereal-card joy-music-popover" role="menu" onclick="event.stopPropagation()">
-                <button type="button" id="music-tab-usb" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openAppsDirect('files')"
-                  class="joy-music-popover-item">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;opacity:0.85;" viewBox="0 0 24 24">
-                      <path d="M4 20h16M12 4v12m0 0l-4-4m4 4l4-4" />
-                    </svg>
-                    <span>USB / Archivos</span>
-                  </span>
-                  <span class="text-[11px] opacity-45">↗</span>
-                </button>
+                <div id="music-more-bt-group">
+                  <button type="button" id="music-tab-usb" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openAppsDirect('files')"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;opacity:0.85;" viewBox="0 0 24 24">
+                        <path d="M4 20h16M12 4v12m0 0l-4-4m4 4l4-4" />
+                      </svg>
+                      <span>USB / Archivos</span>
+                    </span>
+                    <span class="text-[11px] opacity-45">↗</span>
+                  </button>
 
-                <button type="button" id="music-native-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openNativeBtAudioDirect()"
-                  title="Abrir audio Bluetooth nativo para activar el canal MCU si no hay sonido"
-                  class="hidden joy-music-popover-item text-[var(--accent)]">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
-                    </svg>
-                    <span>Canal BT nativo</span>
-                  </span>
-                  <span class="text-[11px] opacity-65">↗</span>
-                </button>
+                  <button type="button" id="music-native-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openNativeBtAudioDirect()"
+                    title="Abrir audio Bluetooth nativo para activar el canal MCU si no hay sonido"
+                    class="hidden joy-music-popover-item text-[var(--accent)]">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
+                      </svg>
+                      <span>Canal BT nativo</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
 
-                <div class="joy-music-popover-sep"></div>
+                  <div class="joy-music-popover-sep"></div>
 
-                <button type="button" id="music-recover-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); triggerBtAudioRecovery(this)"
-                  title="Pausa OBD2 brevemente y reactiva el canal de sonido A2DP"
-                  class="joy-music-popover-item">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                    </svg>
-                    <span>Reparar Audio A2DP</span>
-                  </span>
-                </button>
+                  <button type="button" id="music-recover-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); triggerBtAudioRecovery(this)"
+                    title="Pausa OBD2 brevemente y reactiva el canal de sonido A2DP"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                      </svg>
+                      <span>Reparar Audio A2DP</span>
+                    </span>
+                  </button>
 
-                <button type="button" id="music-reset-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); triggerBtStackReset(this)"
-                  title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
-                  class="joy-music-popover-item text-amber-400">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                      <polyline points="21 3 21 9 15 9" />
-                    </svg>
-                    <span>Reiniciar BT</span>
-                  </span>
-                </button>
+                  <button type="button" id="music-reset-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); triggerBtStackReset(this)"
+                    title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
+                    class="joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <polyline points="21 3 21 9 15 9" />
+                      </svg>
+                      <span>Reiniciar BT</span>
+                    </span>
+                  </button>
 
-                <button type="button" id="music-notif-perm-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openBtNotificationPerm()"
-                  title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
-                  class="hidden joy-music-popover-item text-amber-400">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                    <span>Activar Lectura BT</span>
-                  </span>
-                  <span class="text-[11px] opacity-65">↗</span>
-                </button>
+                  <button type="button" id="music-notif-perm-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openBtNotificationPerm()"
+                    title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
+                    class="hidden joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                      </svg>
+                      <span>Activar Lectura BT</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
+                </div>
+
+                <div id="music-more-radio-group" class="hidden">
+                  <button type="button" id="radio-sync-city-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); syncRadioPresetsToCity(null, true)"
+                    title="Actualizar emisoras FM locales según la ciudad GPS actual"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
+                        <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z" />
+                        <circle cx="12" cy="10" r="2.5" />
+                      </svg>
+                      <span id="radio-sync-city-label">Sincronizar ciudad</span>
+                    </span>
+                  </button>
+
+                  <button type="button" id="music-radio-native-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); if(window.AndroidBridge&&typeof window.AndroidBridge.openNativeRadio==='function')window.AndroidBridge.openNativeRadio();"
+                    title="Abrir sintonizador físico de fábrica"
+                    class="joy-music-popover-item text-[var(--accent)]">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="2" />
+                        <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
+                      </svg>
+                      <span>Radio de Fábrica</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
+
+                  <div class="joy-music-popover-sep"></div>
+
+                  <button type="button" id="radio-inspect-oem-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openRadioOemInspector()"
+                    title="Ver diagnóstico REA del sintonizador FM y MCU del vehículo"
+                    class="joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="7" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                      <span>Inspeccionar Radio OEM</span>
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -9054,25 +9105,9 @@
                   <span id="radio-status-badge"
                     class="px-2.5 py-0.5 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] text-[11px] font-semibold">FM
                     STEREO · RDS</span>
-                  <span id="radio-genre-tag" style="max-width: 200px;" class="text-xs text-[var(--mute)] truncate">Rock &amp; Clásicos</span>
+                  <span id="radio-genre-tag" style="max-width: 240px;" class="text-xs text-[var(--mute)] truncate">Rock &amp; Clásicos</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button id="radio-sync-city-btn" onclick="syncRadioPresetsToCity(null, true)"
-                    class="pressable px-2.5 py-1 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/35 hover:border-[var(--accent)] text-xs text-[var(--accent)] font-semibold flex items-center gap-1"
-                    title="Actualizar emisoras FM locales según la ciudad GPS actual">
-                    <span>Sincronizar ciudad</span>
-                  </button>
-                  <button
-                    onclick="if(window.AndroidBridge&&typeof window.AndroidBridge.openNativeRadio==='function')window.AndroidBridge.openNativeRadio();"
-                    class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-[var(--accent)] font-semibold flex items-center gap-1.5"
-                    title="Abrir sintonizador físico de fábrica">
-                    <span>Radio de Fábrica ↗</span>
-                  </button>
-                  <button type="button" id="radio-inspect-oem-btn" onclick="openRadioOemInspector()"
-                    class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-amber-400 font-semibold flex items-center gap-1"
-                    title="Ver paquete, servicios y receivers de la Radio de fábrica para integración MCU">
-                    <span>Inspeccionar Radio OEM</span>
-                  </button>
                   <button onclick="stepRadioFreq(-0.1)"
                     class="pressable px-3 py-1 rounded-xl bg-current/5 border border-[var(--line)] text-xs font-semibold tabular-nums hover:border-[var(--accent)]">
                     − 0.1 MHz
@@ -11360,7 +11395,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.14';
+    const JOYOS_VERSION = '1.1.15';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -11630,8 +11665,8 @@
         state.stationIdx = 0;
         state.customFreq = null;
       }
-      const btn = document.getElementById('radio-sync-city-btn');
-      if (btn) btn.innerHTML = '<span>Sincronizar · ' + resolved.city + '</span>';
+      const syncLbl = document.getElementById('radio-sync-city-label');
+      if (syncLbl) syncLbl.textContent = 'Sincronizar · ' + resolved.city;
       if (manualClick && typeof showJoyToast === 'function') {
         showJoyToast('Radio FM · ' + resolved.city, 'Emisoras locales actualizadas al dial de ' + resolved.city, 'ok');
       }
@@ -12042,6 +12077,9 @@
       obdSavedMac: '',
       obdSavedName: '',
       phoneBattery: -1,
+      phoneBatteryExact: false,
+      phoneCharging: false,
+      phoneBatterySource: 'none',
       phoneSignal: -1,
       callState: 'idle', // 'idle' | 'ringing' | 'dialing' | 'active'
       callName: '',
@@ -12639,7 +12677,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.14',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.15',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -15624,8 +15662,23 @@
       }
     }
 
+    function syncMusicMoreMenuContext() {
+      const isRadio = state && state.audioMode === 'radio';
+      const btGroup = document.getElementById('music-more-bt-group');
+      const radioGroup = document.getElementById('music-more-radio-group');
+      if (btGroup) btGroup.classList.toggle('hidden', isRadio);
+      if (radioGroup) radioGroup.classList.toggle('hidden', !isRadio);
+      const moreBadge = document.getElementById('music-more-badge');
+      if (moreBadge && isRadio) {
+        moreBadge.style.display = 'none';
+      } else if (moreBadge && !isRadio && typeof window._joyNotifListenerEnabled === 'boolean') {
+        moreBadge.style.display = window._joyNotifListenerEnabled ? 'none' : 'block';
+      }
+    }
+
     function toggleMusicMoreMenu(ev) {
       if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      syncMusicMoreMenuContext();
       const menu = document.getElementById('music-more-menu');
       const btn = document.getElementById('music-more-btn');
       const backdrop = document.getElementById('music-more-backdrop');
@@ -16311,6 +16364,7 @@
           { t: 'tog', l: 'Wi-Fi', v: true, d: 'Conexión inalámbrica a Internet' },
           { t: 'info', l: 'Red conectada', v: 'Desconectado' },
           { t: 'info', l: 'Dirección IP y ADB inalámbrico', v: 'Sin asignar' },
+          { t: 'act', l: 'Batería exacta del teléfono (Wi-Fi)', b: 'Configurar', d: 'Muestra % exacto y carga ⚡ al compartir Wi-Fi/Hotspot (puerto 8765)' },
           { t: 'act', l: 'Buscar redes Wi-Fi cercanas', b: 'Buscar' },
           { h: 'Zona portátil y Ubicación GPS' },
           { t: 'tog', l: 'Punto de acceso Wi-Fi (Hotspot)', v: false, d: 'Comparte datos desde o hacia la unidad Android' },
@@ -17211,6 +17265,10 @@
             } else {
               showJoyToast('Pantalla Android', 'Disponible en la tablet del vehículo', 'info');
             }
+            return;
+          }
+          if (x.l.includes('Batería exacta del teléfono')) {
+            openPhoneBatteryWifiSetup();
             return;
           }
           if (x.l.includes('Ajustes de ubicación Android')) {
@@ -21723,26 +21781,12 @@
         if (barEl) barEl.setAttribute('opacity', (phoneOnline && realSig >= 0 && b <= sigBars) ? '1' : '0.22');
       });
       const topPhoneWrap = document.getElementById('top-phone-wrap');
-      if (topPhoneWrap) {
-        topPhoneWrap.className = phoneOnline
-          ? 'phone cursor-pointer opacity-90 transition-opacity duration-300'
-          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
-      }
-      if (topBatt) {
-        const realBatt = (curDev && typeof curDev.battery === 'number' && curDev.battery >= 0)
+      const realBatt = (state.wifiConnected && state.phoneBatteryExact && typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+        ? state.phoneBattery
+        : ((curDev && typeof curDev.battery === 'number' && curDev.battery >= 0)
           ? curDev.battery
-          : (typeof state.phoneBattery === 'number' ? state.phoneBattery : -1);
-        if (phoneOnline && realBatt >= 0) {
-          topBatt.textContent = `${realBatt}%`;
-          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
-        } else if (phoneOnline) {
-          topBatt.textContent = 'BT';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
-        } else {
-          topBatt.textContent = '--%';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--mute)] opacity-35 tabular-nums transition-opacity duration-300';
-        }
-      }
+          : (typeof state.phoneBattery === 'number' ? state.phoneBattery : -1));
+      renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt);
 
       // Show/Hide All 6 Views
       document.getElementById('view-home').className = state.tab === 'home' ? 'grid grid-cols-12 gap-5 h-full items-stretch' : 'hidden';
@@ -21958,6 +22002,7 @@
       if (btStage) btStage.className = !isRadio ? 'flex flex-col items-center justify-between w-full flex-1 min-h-0 my-auto py-2' : 'hidden';
       const radioStage = document.getElementById('radio-stage');
       if (radioStage) radioStage.className = isRadio ? 'w-full max-w-3xl my-auto' : 'hidden';
+      syncMusicMoreMenuContext();
 
       // Populate Radio Stage
       document.getElementById('radio-big-freq').textContent = activeFreq;
@@ -21994,10 +22039,10 @@
           : '<polygon points="6 4 20 12 6 20 6 4"/>';
       }
 
-      const syncCityBtn = document.getElementById('radio-sync-city-btn');
-      if (syncCityBtn) {
+      const syncCityLabel = document.getElementById('radio-sync-city-label');
+      if (syncCityLabel) {
         const cityLbl = (r5State && r5State.city) ? r5State.city : 'Ciudad';
-        syncCityBtn.innerHTML = `<span>Sincronizar · ${cityLbl}</span>`;
+        syncCityLabel.textContent = 'Sincronizar · ' + cityLbl;
       }
 
       const presetsRow = document.getElementById('radio-presets-row');
@@ -22186,7 +22231,11 @@
       const btSub = document.getElementById('bt-card-phone-sub');
       if (btSub) {
         if (state.btEnabled && phoneOnline) {
-          const battInfo = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0) ? ` · Batería ${state.phoneBattery}%` : '';
+          const isExactBatt = !!(state.wifiConnected && state.phoneBatteryExact);
+          const chgTxt = (isExactBatt && state.phoneCharging) ? ' ⚡' : '';
+          const battInfo = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+            ? ` · Batería ${isExactBatt ? '' : '~'}${state.phoneBattery}%${chgTxt}`
+            : '';
           btSub.textContent = `Conectado${battInfo}`;
         } else {
           btSub.textContent = state.btEnabled ? (curDev ? `Vinculado: ${curDev.name} (toca para conectar)` : 'Toca para vincular teléfono') : 'Toca para activar';
@@ -22203,7 +22252,11 @@
         if (!state.btEnabled) {
           btSubStatus.textContent = 'Bluetooth apagado';
         } else if (phoneOnline) {
-          const bStr = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0) ? ` · Batería ${state.phoneBattery}%` : '';
+          const isExactBatt = !!(state.wifiConnected && state.phoneBatteryExact);
+          const chgTxt = (isExactBatt && state.phoneCharging) ? ' ⚡' : '';
+          const bStr = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+            ? ` · Batería ${isExactBatt ? '' : '~'}${state.phoneBattery}%${chgTxt}`
+            : '';
           btSubStatus.textContent = `Conectado${bStr} · Audio / Llamadas`;
         } else if (state.obdConnected) {
           btSubStatus.textContent = 'OBD2 conectado · Esperando teléfono';
@@ -22847,17 +22900,147 @@
       }
     }
 
+    function openPhoneBatteryWifiSetup() {
+      let info = {
+        running: false,
+        wifiConnected: !!state.wifiConnected,
+        ip: state.wifiIp || '',
+        port: 8765,
+        macrodroidUrl: 'http://' + (state.wifiIp || '192.168.43.xxx') + ':8765/phone?batt=[battery]&charging=[power]',
+        udpTarget: '255.255.255.255:8765',
+        udpPayload: 'JOYOS:[battery]:[power]',
+        exact: !!(state.wifiConnected && state.phoneBatteryExact),
+        battery: state.phoneBattery,
+        charging: !!state.phoneCharging,
+        source: state.phoneBatterySource || 'none',
+        ageSec: -1
+      };
+      if (window.AndroidBridge && typeof window.AndroidBridge.getPhoneTelemetryEndpointInfo === 'function') {
+        try {
+          const parsed = JSON.parse(window.AndroidBridge.getPhoneTelemetryEndpointInfo() || '{}');
+          if (parsed && typeof parsed === 'object') info = Object.assign(info, parsed);
+        } catch (e) { }
+      }
+      const statusLine = info.exact && info.battery >= 0
+        ? ('ACTIVO (' + info.source + '): ' + info.battery + '%' + (info.charging ? ' · Cargando ⚡' : '') + (info.ageSec >= 0 ? (' (hace ' + info.ageSec + 's)') : ''))
+        : (info.wifiConnected ? 'EN ESPERA DE SEÑAL DEL TELÉFONO' : 'SIN WI-FI (usando ícono visual Bluetooth)');
+      const guideText = [
+        'ESTADO: ' + statusLine,
+        'IP TABLET: ' + (info.ip || 'Conecta el Hotspot del teléfono'),
+        'PUERTO LOCAL: ' + (info.port || 8765),
+        '',
+        '=== OPCIÓN 1 (UDP · SIN DEPENDER DE IP) ===',
+        'Destino: ' + info.udpTarget,
+        'Mensaje: ' + info.udpPayload,
+        '(En MacroDroid: Acción "Enviar paquete UDP" cada vez que cambie la batería o al conectar/desconectar cargador)',
+        '',
+        '=== OPCIÓN 2 (HTTP GET · MacroDroid / Tasker / Rutinas) ===',
+        info.macrodroidUrl,
+        '',
+        'PRUEBA RÁPIDA EN EL NAVEGADOR DEL CELULAR:',
+        'http://' + (info.ip || '192.168.43.xxx') + ':' + (info.port || 8765) + '/phone?batt=78&charging=1'
+      ].join('\n');
+      showJoySysDialog({
+        title: '🔋 Batería exacta del teléfono (Wi-Fi)',
+        msg: 'Cuando compartas Wi-Fi/Hotspot y tu celular envíe el dato, JoyOS mostrará el % exacto y el rayo ⚡. Sin Wi-Fi verás solo el nivel visual verde/amarillo.',
+        preText: guideText,
+        confirmLabel: 'Copiar URL HTTP',
+        cancelLabel: 'Cerrar',
+        onConfirm: function () {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(info.macrodroidUrl);
+            }
+          } catch (e) { }
+          showJoyToast('URL copiada', info.macrodroidUrl, 'ok');
+        }
+      });
+    }
+
+    function renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt) {
+      const hasExactWifi = !!(state.wifiConnected && state.phoneBatteryExact && typeof realBatt === 'number' && realBatt >= 0);
+      const isOnline = !!phoneOnline || hasExactWifi;
+      const isCharging = !!(hasExactWifi && state.phoneCharging);
+      const battFill = document.getElementById('top-batt-fill');
+      const battBolt = document.getElementById('top-batt-bolt');
+      const battBoltPath = document.getElementById('top-batt-bolt-path');
+      const isLow = typeof realBatt === 'number' && realBatt >= 0 && realBatt <= 30;
+      const fillColor = isLow ? (state.theme === 'light' ? '#d97706' : '#facc15') : '#22c55e';
+
+      if (topPhoneWrap) {
+        topPhoneWrap.className = isOnline
+          ? 'phone cursor-pointer opacity-95 transition-opacity duration-300'
+          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
+        if (hasExactWifi) {
+          topPhoneWrap.setAttribute('title', 'Teléfono: ' + realBatt + '%' + (isCharging ? ' · Cargando ⚡' : '') + ' (Wi-Fi exacto)');
+        } else if (isOnline && realBatt >= 0) {
+          topPhoneWrap.setAttribute('title', 'Teléfono (Bluetooth): ~' + realBatt + '% · Comparte Wi-Fi para % exacto');
+        } else if (isOnline) {
+          topPhoneWrap.setAttribute('title', 'Teléfono conectado por Bluetooth');
+        } else {
+          topPhoneWrap.setAttribute('title', 'Teléfono no conectado');
+        }
+      }
+
+      if (battFill) {
+        if (isOnline && typeof realBatt === 'number' && realBatt >= 0) {
+          const fillW = realBatt <= 0 ? 0 : Math.max(2.0, Math.min(17.6, (realBatt / 100) * 17.6));
+          battFill.setAttribute('width', fillW.toFixed(1));
+          battFill.setAttribute('fill', fillColor);
+        } else {
+          battFill.setAttribute('width', '0');
+        }
+      }
+
+      if (battBolt) {
+        battBolt.style.display = isCharging ? 'inline-block' : 'none';
+      }
+      if (battBoltPath) {
+        battBoltPath.setAttribute('fill', isLow ? fillColor : '#22c55e');
+      }
+
+      if (topBatt) {
+        if (hasExactWifi) {
+          topBatt.textContent = realBatt + '%';
+          topBatt.style.display = 'inline';
+          topBatt.style.color = isCharging ? fillColor : '';
+          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
+        } else if (isOnline && realBatt >= 0) {
+          // Pure Bluetooth HFP: show ONLY the visual color-coded battery icon (no misleading coarse % jumps)
+          topBatt.textContent = '';
+          topBatt.style.display = 'none';
+          topBatt.style.color = '';
+        } else if (isOnline) {
+          topBatt.textContent = 'BT';
+          topBatt.style.display = 'inline';
+          topBatt.style.color = '';
+          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
+        } else {
+          topBatt.textContent = '--%';
+          topBatt.style.display = 'none';
+          topBatt.style.color = '';
+        }
+      }
+    }
+
+    window.onPhoneBatteryTelemetry = function (data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.battery === 'number' && data.battery >= 0 && data.battery <= 100) {
+        state.phoneBattery = Math.round(data.battery);
+        state.phoneBatteryExact = data.exact !== false;
+        state.phoneCharging = !!data.charging;
+        state.phoneBatterySource = data.source || 'wifi-http';
+        state.wifiConnected = true;
+        syncTopBarPhoneReadouts();
+      }
+    };
+
     let _hwPollTick = 0;
     function syncTopBarPhoneReadouts() {
       const topBatt = document.getElementById('top-phone-batt');
       const topSig = document.getElementById('top-signal-icon');
       const topPhoneWrap = document.getElementById('top-phone-wrap');
-      const phoneOnline = !!state.phoneConnected;
-      if (topPhoneWrap) {
-        topPhoneWrap.className = phoneOnline
-          ? 'phone cursor-pointer opacity-90 transition-opacity duration-300'
-          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
-      }
+      const phoneOnline = !!state.phoneConnected || !!(state.wifiConnected && state.phoneBatteryExact && state.phoneBattery >= 0);
       if (topSig) {
         const realSig = typeof state.phoneSignal === 'number' ? state.phoneSignal : -1;
         const sigBars = phoneOnline && realSig >= 0 ? Math.max(0, Math.min(4, realSig)) : 0;
@@ -22869,19 +23052,8 @@
           if (barEl) barEl.setAttribute('opacity', (phoneOnline && realSig >= 0 && b <= sigBars) ? '1' : '0.22');
         });
       }
-      if (topBatt) {
-        const realBatt = typeof state.phoneBattery === 'number' ? state.phoneBattery : -1;
-        if (phoneOnline && realBatt >= 0) {
-          topBatt.textContent = `${realBatt}%`;
-          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
-        } else if (phoneOnline) {
-          topBatt.textContent = 'BT';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
-        } else {
-          topBatt.textContent = '--%';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--mute)] opacity-35 tabular-nums transition-opacity duration-300';
-        }
-      }
+      const realBatt = typeof state.phoneBattery === 'number' ? state.phoneBattery : -1;
+      renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt);
     }
 
     function updateHardwareStatus(forceHeavy) {
@@ -22924,6 +23096,18 @@
             : (w.enabled ? 'Desconectado' : 'Apagado');
           setAjCatInfo('wifi', 'Red conectada', connLabel);
           setAjCatInfo('wifi', 'Dirección IP y ADB inalámbrico', w.ip ? `${w.ip} (adb connect ${w.ip}:5555)` : 'Sin IP asignada');
+          if (!w.connected) {
+            state.phoneBatteryExact = false;
+            state.phoneCharging = false;
+            state.phoneBatterySource = 'bt-hfp';
+          }
+          const wifiCat = ajData.find(c => c.id === 'wifi');
+          const battRow = wifiCat && wifiCat.it ? wifiCat.it.find(x => x.l === 'Batería exacta del teléfono (Wi-Fi)') : null;
+          if (battRow) {
+            battRow.d = (state.wifiConnected && state.phoneBatteryExact && state.phoneBattery >= 0)
+              ? ('Activo: ' + state.phoneBattery + '%' + (state.phoneCharging ? ' · Cargando ⚡' : '') + ' (' + (state.phoneBatterySource || 'Wi-Fi') + ')')
+              : (w.ip ? ('Escuchando en http://' + w.ip + ':8765/phone · UDP 8765') : 'Conecta Hotspot del teléfono para activar % exacto y carga ⚡');
+          }
         }
       } catch (e) { }
 
@@ -22937,6 +23121,10 @@
           state.phoneConnected = typeof b.phoneConnected === 'boolean' ? b.phoneConnected : !!b.connected;
           state.btConnected = !!b.connected || state.phoneConnected;
           state.obdConnected = typeof b.obdConnected === 'boolean' ? b.obdConnected : state.obdConnected;
+          const bExact = !!(b.phoneBatteryExact && state.wifiConnected);
+          state.phoneBatteryExact = bExact;
+          state.phoneCharging = bExact && !!b.phoneCharging;
+          state.phoneBatterySource = b.phoneBatterySource || (bExact ? 'wifi-http' : 'bt-hfp');
           if (typeof b.phoneBattery === 'number') {
             if (b.phoneBattery >= 0 || !state.phoneConnected) {
               state.phoneBattery = b.phoneBattery;
@@ -22981,10 +23169,11 @@
         }
         if (runHeavy && typeof window.AndroidBridge.isNotificationListenerEnabled === 'function') {
           const notifEnabled = !!window.AndroidBridge.isNotificationListenerEnabled();
+          window._joyNotifListenerEnabled = notifEnabled;
           const notifBtn = document.getElementById('music-notif-perm-btn');
           if (notifBtn) notifBtn.classList.toggle('hidden', notifEnabled);
           const moreBadge = document.getElementById('music-more-badge');
-          if (moreBadge) moreBadge.style.display = notifEnabled ? 'none' : 'block';
+          if (moreBadge) moreBadge.style.display = (notifEnabled || state.audioMode === 'radio') ? 'none' : 'block';
         }
         if (typeof window.AndroidBridge.getMasterVolume === 'function' && Date.now() > (window._volWriteLockUntil || 0)) {
           const hwVol = window.AndroidBridge.getMasterVolume();
@@ -23434,6 +23623,81 @@
       updateSoundStageUI();
       if (typeof syncAppsDrawerScrollbar === 'function') syncAppsDrawerScrollbar();
     });
+
+    // Prevent stuck Chromium 61 WebView input auto-zoom: restore exact 1040px overview scale on blur / Enter / IME dismiss
+    function isEditableFieldEl(el) {
+      if (!el || !el.tagName) return false;
+      const tag = String(el.tagName).toUpperCase();
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const tp = String(el.type || 'text').toLowerCase();
+        return tp !== 'range' && tp !== 'checkbox' && tp !== 'radio' && tp !== 'button' && tp !== 'submit' && tp !== 'color';
+      }
+      return !!el.isContentEditable;
+    }
+
+    let _joyZoomResetTimerA = null;
+    let _joyZoomResetTimerB = null;
+
+    window.resetJoyViewportScale = function (fromNative) {
+      try {
+        if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+        if (document.documentElement) {
+          document.documentElement.scrollTop = 0;
+          document.documentElement.scrollLeft = 0;
+        }
+        if (document.body) {
+          document.body.scrollTop = 0;
+          document.body.scrollLeft = 0;
+        }
+        const vpMeta = document.getElementById('joy-viewport-meta');
+        if (vpMeta && typeof vpMeta.setAttribute === 'function') {
+          vpMeta.setAttribute('content', 'width=1041, user-scalable=no');
+          setTimeout(function () {
+            try { vpMeta.setAttribute('content', 'width=1040, user-scalable=no'); } catch (e2) { }
+          }, 40);
+        }
+        if (!fromNative && window.AndroidBridge && typeof window.AndroidBridge.resetWebViewZoom === 'function') {
+          try { window.AndroidBridge.resetWebViewZoom(); } catch (e3) { }
+        }
+      } catch (e) { }
+    };
+
+    function scheduleViewportScaleRestore() {
+      if (_joyZoomResetTimerA) clearTimeout(_joyZoomResetTimerA);
+      if (_joyZoomResetTimerB) clearTimeout(_joyZoomResetTimerB);
+      _joyZoomResetTimerA = setTimeout(function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          window.resetJoyViewportScale(false);
+        }
+      }, 65);
+      _joyZoomResetTimerB = setTimeout(function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          window.resetJoyViewportScale(false);
+        }
+      }, 280);
+    }
+
+    document.addEventListener('focusout', function (ev) {
+      if (isEditableFieldEl(ev && ev.target)) {
+        scheduleViewportScaleRestore();
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Enter' && ev.target && String(ev.target.tagName || '').toUpperCase() === 'INPUT' && isEditableFieldEl(ev.target)) {
+        const tgt = ev.target;
+        setTimeout(function () {
+          try { if (document.activeElement === tgt && typeof tgt.blur === 'function') tgt.blur(); } catch (e) { }
+        }, 35);
+      }
+    });
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          scheduleViewportScaleRestore();
+        }
+      });
+    }
     ['pointerdown', 'keydown', 'touchstart'].forEach(evtName => {
       document.addEventListener(evtName, () => scheduleIdleScreensaver(), { passive: true });
     });

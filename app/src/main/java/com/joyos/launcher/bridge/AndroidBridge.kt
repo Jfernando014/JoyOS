@@ -49,6 +49,7 @@ import com.joyos.launcher.services.JoyMediaArtworkHelper
 import com.joyos.launcher.services.JoyMediaNotificationListener
 import com.joyos.launcher.services.ObdState
 import com.joyos.launcher.services.OtaUpdateManager
+import com.joyos.launcher.services.PhoneTelemetryServer
 import com.joyos.launcher.services.TpmsState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +86,7 @@ class AndroidBridge(
     private val onSetScreenTimeout: ((String) -> Unit)? = null,
     private val onRequestPermissions: (() -> Unit)? = null,
     private val onClearWebCache: (() -> Unit)? = null,
+    private val onResetWebViewZoom: (() -> Unit)? = null,
     private val onReloadUi: (() -> Unit)? = null,
     private val onEvaluateJs: ((String) -> Unit)? = null,
     private val onMediaTransportAction: ((String) -> Boolean)? = null,
@@ -113,6 +115,8 @@ class AndroidBridge(
     private val onSeekHardwareRadio: ((Int) -> Boolean)? = null,
     private val onSetHardwareRadioMute: ((Boolean) -> Boolean)? = null,
     private val onGetHardwareRadioStatus: (() -> String)? = null,
+    private val getPhoneTelemetrySnapshot: ((Boolean) -> PhoneTelemetryServer.Snapshot)? = null,
+    private val isPhoneTelemetryServerRunning: (() -> Boolean)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
     private val onDialCallAction: ((String) -> Boolean)? = null
@@ -262,6 +266,59 @@ class AndroidBridge(
         )
     }
 
+    private fun isWifiConnectedNow(): Boolean {
+        return try {
+            val enabled = wifiManager?.isWifiEnabled ?: false
+            if (!enabled) return false
+            @Suppress("DEPRECATION")
+            val info = wifiManager?.connectionInfo ?: return false
+            info.networkId != -1 && info.ipAddress != 0
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun getCurrentWifiIpv4(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            val info = wifiManager?.connectionInfo ?: return ""
+            if (info.networkId == -1 || info.ipAddress == 0) "" else formatIpv4(info.ipAddress)
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    /**
+     * Returns live HTTP & UDP Broadcast endpoint configuration for exact 1% phone battery & charging telemetry.
+     */
+    @JavascriptInterface
+    fun getPhoneTelemetryEndpointInfo(): String {
+        return try {
+            val wifiConn = isWifiConnectedNow()
+            val ip = getCurrentWifiIpv4()
+            val snap = getPhoneTelemetrySnapshot?.invoke(wifiConn)
+            val port = PhoneTelemetryServer.DEFAULT_PORT
+            val baseHost = if (ip.isNotEmpty()) ip else "192.168.43.xxx"
+            JSONObject().apply {
+                put("running", isPhoneTelemetryServerRunning?.invoke() == true)
+                put("wifiConnected", wifiConn)
+                put("ip", ip)
+                put("port", port)
+                put("httpUrl", "http://$baseHost:$port/phone?batt=75&charging=1")
+                put("macrodroidUrl", "http://$baseHost:$port/phone?batt=[battery]&charging=[power]")
+                put("udpTarget", "255.255.255.255:$port")
+                put("udpPayload", "JOYOS:[battery]:[power]")
+                put("exact", snap?.exact == true)
+                put("battery", snap?.battery ?: -1)
+                put("charging", snap?.charging == true)
+                put("source", snap?.source ?: "none")
+                put("ageSec", snap?.ageSec ?: -1)
+            }.toString()
+        } catch (_: Throwable) {
+            "{\"running\":false,\"wifiConnected\":false,\"ip\":\"\",\"port\":8765,\"exact\":false,\"battery\":-1,\"charging\":false,\"source\":\"none\",\"ageSec\":-1}"
+        }
+    }
+
     /**
      * Returns real connected Wi-Fi SSID, signal RSSI, link speed, local IPv4, internet reachability, and Hotspot state.
      */
@@ -360,12 +417,29 @@ class AndroidBridge(
     @SuppressLint("MissingPermission")
     fun getBluetoothStatus(): String {
         return try {
+            val wifiConn = isWifiConnectedNow()
+            val exactSnap = try { getPhoneTelemetrySnapshot?.invoke(wifiConn) } catch (_: Throwable) { null }
+            val hasExactWifi = exactSnap != null && exactSnap.exact && exactSnap.battery in 0..100
+
             val adapter = bluetoothAdapter
             val enabled = adapter?.isEnabled ?: false
             if (!enabled || adapter == null) {
                 hfpBatteryPct = -1
                 hfpSignalBars = -1
-                return "{\"enabled\":false,\"connected\":false,\"phoneConnected\":false,\"obdConnected\":false,\"device\":\"Bluetooth apagado\",\"deviceAddress\":\"\",\"phoneBattery\":-1,\"phoneSignal\":-1,\"pairedCount\":0}"
+                return JSONObject().apply {
+                    put("enabled", false)
+                    put("connected", hasExactWifi)
+                    put("phoneConnected", hasExactWifi)
+                    put("obdConnected", false)
+                    put("device", if (hasExactWifi && exactSnap!!.deviceName.isNotEmpty()) exactSnap.deviceName else "Bluetooth apagado")
+                    put("deviceAddress", "")
+                    put("phoneBattery", if (hasExactWifi) exactSnap!!.battery else -1)
+                    put("phoneBatteryExact", hasExactWifi)
+                    put("phoneCharging", hasExactWifi && exactSnap!!.charging)
+                    put("phoneBatterySource", if (hasExactWifi) exactSnap!!.source else "none")
+                    put("phoneSignal", -1)
+                    put("pairedCount", 0)
+                }.toString()
             }
 
             val bonded = try { adapter.bondedDevices ?: emptySet() } catch (_: Throwable) { emptySet() }
@@ -396,7 +470,7 @@ class AndroidBridge(
             val hfpOn = hfpState == BluetoothProfile.STATE_CONNECTED ||
                 hfpClientState == BluetoothProfile.STATE_CONNECTED ||
                 hfpClientConnected
-            val phoneConnected = activeBondedPhone != null || audioHfpConnected || a2dpOn || hfpOn || lastBtPlaying || hfpBatteryPct >= 0
+            val phoneConnected = activeBondedPhone != null || audioHfpConnected || a2dpOn || hfpOn || lastBtPlaying || hfpBatteryPct >= 0 || hasExactWifi
             val isConnected = phoneConnected || obdConnected || gattConnected != null
 
             if (!phoneConnected) {
@@ -434,6 +508,14 @@ class AndroidBridge(
                 ?: (if (obdConnected) (getObdState?.invoke()?.deviceName?.ifBlank { "OBD2" } ?: "OBD2") else null)
                 ?: (if (bonded.isNotEmpty()) "${bonded.size} vinculado(s)" else "Sin dispositivo")
 
+            val finalPhoneBatt = if (hasExactWifi) exactSnap!!.battery else realPhoneBatt
+            val finalPhoneCharging = hasExactWifi && exactSnap!!.charging
+            val finalBattSource = when {
+                hasExactWifi -> exactSnap!!.source
+                realPhoneBatt >= 0 -> "bt-hfp"
+                else -> "none"
+            }
+
             val json = JSONObject()
             json.put("enabled", true)
             json.put("connected", isConnected)
@@ -443,12 +525,15 @@ class AndroidBridge(
             json.put("hfpConnected", hfpOn)
             json.put("device", deviceName)
             json.put("deviceAddress", targetPhone?.address ?: hfpActiveAddress)
-            json.put("phoneBattery", realPhoneBatt)
+            json.put("phoneBattery", finalPhoneBatt)
+            json.put("phoneBatteryExact", hasExactWifi)
+            json.put("phoneCharging", finalPhoneCharging)
+            json.put("phoneBatterySource", finalBattSource)
             json.put("phoneSignal", hfpSignalBars)
             json.put("pairedCount", bonded.size)
             json.toString()
         } catch (_: Throwable) {
-            "{\"enabled\":false,\"connected\":false,\"phoneConnected\":false,\"obdConnected\":false,\"device\":\"Sin dispositivo\",\"deviceAddress\":\"\",\"phoneBattery\":-1,\"phoneSignal\":-1,\"pairedCount\":0}"
+            "{\"enabled\":false,\"connected\":false,\"phoneConnected\":false,\"obdConnected\":false,\"device\":\"Sin dispositivo\",\"deviceAddress\":\"\",\"phoneBattery\":-1,\"phoneBatteryExact\":false,\"phoneCharging\":false,\"phoneBatterySource\":\"none\",\"phoneSignal\":-1,\"pairedCount\":0}"
         }
     }
 
@@ -1974,9 +2059,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.14"
+            pInfo.versionName ?: "1.1.15"
         } catch (_: Throwable) {
-            "1.1.14"
+            "1.1.15"
         }
     }
 
@@ -2087,6 +2172,20 @@ class AndroidBridge(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Resets Chromium WebView zoom scale & scroll offset back to JoyOS's baseline overview scale
+     * after soft-keyboard input dismissal (prevents stuck input zoom on Android 8.1 WebView).
+     */
+    @JavascriptInterface
+    fun resetWebViewZoom(): Boolean {
+        return try {
+            onResetWebViewZoom?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 
