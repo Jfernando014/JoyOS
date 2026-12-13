@@ -8866,76 +8866,122 @@
                   style="display: none; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 999px; background: #f59e0b;"></span>
               </button>
 
-              <!-- Overflow Submenu: USB, Canal BT, Reparar Audio, Reiniciar BT, Permiso Portadas -->
+              <!-- Context-Aware Overflow Submenu (Bluetooth options in BT mode, Radio options in Radio FM mode) -->
               <div id="music-more-menu" class="ethereal-card joy-music-popover" role="menu" onclick="event.stopPropagation()">
-                <button type="button" id="music-tab-usb" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openAppsDirect('files')"
-                  class="joy-music-popover-item">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;opacity:0.85;" viewBox="0 0 24 24">
-                      <path d="M4 20h16M12 4v12m0 0l-4-4m4 4l4-4" />
-                    </svg>
-                    <span>USB / Archivos</span>
-                  </span>
-                  <span class="text-[11px] opacity-45">↗</span>
-                </button>
+                <div id="music-more-bt-group">
+                  <button type="button" id="music-tab-usb" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openAppsDirect('files')"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;opacity:0.85;" viewBox="0 0 24 24">
+                        <path d="M4 20h16M12 4v12m0 0l-4-4m4 4l4-4" />
+                      </svg>
+                      <span>USB / Archivos</span>
+                    </span>
+                    <span class="text-[11px] opacity-45">↗</span>
+                  </button>
 
-                <button type="button" id="music-native-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openNativeBtAudioDirect()"
-                  title="Abrir audio Bluetooth nativo para activar el canal MCU si no hay sonido"
-                  class="hidden joy-music-popover-item text-[var(--accent)]">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
-                    </svg>
-                    <span>Canal BT nativo</span>
-                  </span>
-                  <span class="text-[11px] opacity-65">↗</span>
-                </button>
+                  <button type="button" id="music-native-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openNativeBtAudioDirect()"
+                    title="Abrir audio Bluetooth nativo para activar el canal MCU si no hay sonido"
+                    class="hidden joy-music-popover-item text-[var(--accent)]">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
+                      </svg>
+                      <span>Canal BT nativo</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
 
-                <div class="joy-music-popover-sep"></div>
+                  <div class="joy-music-popover-sep"></div>
 
-                <button type="button" id="music-recover-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); triggerBtAudioRecovery(this)"
-                  title="Pausa OBD2 brevemente y reactiva el canal de sonido A2DP"
-                  class="joy-music-popover-item">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                    </svg>
-                    <span>Reparar Audio A2DP</span>
-                  </span>
-                </button>
+                  <button type="button" id="music-recover-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); triggerBtAudioRecovery(this)"
+                    title="Pausa OBD2 brevemente y reactiva el canal de sonido A2DP"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                      </svg>
+                      <span>Reparar Audio A2DP</span>
+                    </span>
+                  </button>
 
-                <button type="button" id="music-reset-bt-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); triggerBtStackReset(this)"
-                  title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
-                  class="joy-music-popover-item text-amber-400">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                      <polyline points="21 3 21 9 15 9" />
-                    </svg>
-                    <span>Reiniciar BT</span>
-                  </span>
-                </button>
+                  <button type="button" id="music-reset-bt-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); triggerBtStackReset(this)"
+                    title="Reiniciar chip Bluetooth y recuperar audio A2DP sin apagar el carro"
+                    class="joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                        <polyline points="21 3 21 9 15 9" />
+                      </svg>
+                      <span>Reiniciar BT</span>
+                    </span>
+                  </button>
 
-                <button type="button" id="music-notif-perm-btn" role="menuitem"
-                  onclick="closeMusicMoreMenu(); openBtNotificationPerm()"
-                  title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
-                  class="hidden joy-music-popover-item text-amber-400">
-                  <span class="flex items-center">
-                    <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
-                      <circle cx="12" cy="12" r="10" />
-                      <line x1="12" y1="8" x2="12" y2="12" />
-                      <line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                    <span>Activar Lectura BT</span>
-                  </span>
-                  <span class="text-[11px] opacity-65">↗</span>
-                </button>
+                  <button type="button" id="music-notif-perm-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openBtNotificationPerm()"
+                    title="Habilitar permiso para leer título, artista y portada de Bluetooth / Spotify"
+                    class="hidden joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                      </svg>
+                      <span>Activar Lectura BT</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
+                </div>
+
+                <div id="music-more-radio-group" class="hidden">
+                  <button type="button" id="radio-sync-city-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); syncRadioPresetsToCity(null, true)"
+                    title="Actualizar emisoras FM locales según la ciudad GPS actual"
+                    class="joy-music-popover-item">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;color:var(--accent);" viewBox="0 0 24 24">
+                        <path d="M12 22s7-5.6 7-12a7 7 0 1 0-14 0c0 6.4 7 12 7 12z" />
+                        <circle cx="12" cy="10" r="2.5" />
+                      </svg>
+                      <span id="radio-sync-city-label">Sincronizar ciudad</span>
+                    </span>
+                  </button>
+
+                  <button type="button" id="music-radio-native-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); if(window.AndroidBridge&&typeof window.AndroidBridge.openNativeRadio==='function')window.AndroidBridge.openNativeRadio();"
+                    title="Abrir sintonizador físico de fábrica"
+                    class="joy-music-popover-item text-[var(--accent)]">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="2" />
+                        <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
+                      </svg>
+                      <span>Radio de Fábrica</span>
+                    </span>
+                    <span class="text-[11px] opacity-65">↗</span>
+                  </button>
+
+                  <div class="joy-music-popover-sep"></div>
+
+                  <button type="button" id="radio-inspect-oem-btn" role="menuitem"
+                    onclick="closeMusicMoreMenu(); openRadioOemInspector()"
+                    title="Ver diagnóstico REA del sintonizador FM y MCU del vehículo"
+                    class="joy-music-popover-item text-amber-400">
+                    <span class="flex items-center">
+                      <svg class="ic" style="width:15px;height:15px;margin-right:10px;" viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="7" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                      <span>Inspeccionar Radio OEM</span>
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -9054,25 +9100,9 @@
                   <span id="radio-status-badge"
                     class="px-2.5 py-0.5 rounded-full bg-[var(--accent)]/15 border border-[var(--accent)]/30 text-[var(--accent)] text-[11px] font-semibold">FM
                     STEREO · RDS</span>
-                  <span id="radio-genre-tag" style="max-width: 200px;" class="text-xs text-[var(--mute)] truncate">Rock &amp; Clásicos</span>
+                  <span id="radio-genre-tag" style="max-width: 240px;" class="text-xs text-[var(--mute)] truncate">Rock &amp; Clásicos</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button id="radio-sync-city-btn" onclick="syncRadioPresetsToCity(null, true)"
-                    class="pressable px-2.5 py-1 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/35 hover:border-[var(--accent)] text-xs text-[var(--accent)] font-semibold flex items-center gap-1"
-                    title="Actualizar emisoras FM locales según la ciudad GPS actual">
-                    <span>Sincronizar ciudad</span>
-                  </button>
-                  <button
-                    onclick="if(window.AndroidBridge&&typeof window.AndroidBridge.openNativeRadio==='function')window.AndroidBridge.openNativeRadio();"
-                    class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-[var(--accent)] font-semibold flex items-center gap-1.5"
-                    title="Abrir sintonizador físico de fábrica">
-                    <span>Radio de Fábrica ↗</span>
-                  </button>
-                  <button type="button" id="radio-inspect-oem-btn" onclick="openRadioOemInspector()"
-                    class="pressable px-2.5 py-1 rounded-xl bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] text-xs text-amber-400 font-semibold flex items-center gap-1"
-                    title="Ver paquete, servicios y receivers de la Radio de fábrica para integración MCU">
-                    <span>Inspeccionar Radio OEM</span>
-                  </button>
                   <button onclick="stepRadioFreq(-0.1)"
                     class="pressable px-3 py-1 rounded-xl bg-current/5 border border-[var(--line)] text-xs font-semibold tabular-nums hover:border-[var(--accent)]">
                     − 0.1 MHz
@@ -11630,8 +11660,8 @@
         state.stationIdx = 0;
         state.customFreq = null;
       }
-      const btn = document.getElementById('radio-sync-city-btn');
-      if (btn) btn.innerHTML = '<span>Sincronizar · ' + resolved.city + '</span>';
+      const syncLbl = document.getElementById('radio-sync-city-label');
+      if (syncLbl) syncLbl.textContent = 'Sincronizar · ' + resolved.city;
       if (manualClick && typeof showJoyToast === 'function') {
         showJoyToast('Radio FM · ' + resolved.city, 'Emisoras locales actualizadas al dial de ' + resolved.city, 'ok');
       }
@@ -15624,8 +15654,23 @@
       }
     }
 
+    function syncMusicMoreMenuContext() {
+      const isRadio = state && state.audioMode === 'radio';
+      const btGroup = document.getElementById('music-more-bt-group');
+      const radioGroup = document.getElementById('music-more-radio-group');
+      if (btGroup) btGroup.classList.toggle('hidden', isRadio);
+      if (radioGroup) radioGroup.classList.toggle('hidden', !isRadio);
+      const moreBadge = document.getElementById('music-more-badge');
+      if (moreBadge && isRadio) {
+        moreBadge.style.display = 'none';
+      } else if (moreBadge && !isRadio && typeof window._joyNotifListenerEnabled === 'boolean') {
+        moreBadge.style.display = window._joyNotifListenerEnabled ? 'none' : 'block';
+      }
+    }
+
     function toggleMusicMoreMenu(ev) {
       if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      syncMusicMoreMenuContext();
       const menu = document.getElementById('music-more-menu');
       const btn = document.getElementById('music-more-btn');
       const backdrop = document.getElementById('music-more-backdrop');
@@ -21958,6 +22003,7 @@
       if (btStage) btStage.className = !isRadio ? 'flex flex-col items-center justify-between w-full flex-1 min-h-0 my-auto py-2' : 'hidden';
       const radioStage = document.getElementById('radio-stage');
       if (radioStage) radioStage.className = isRadio ? 'w-full max-w-3xl my-auto' : 'hidden';
+      syncMusicMoreMenuContext();
 
       // Populate Radio Stage
       document.getElementById('radio-big-freq').textContent = activeFreq;
@@ -21994,10 +22040,10 @@
           : '<polygon points="6 4 20 12 6 20 6 4"/>';
       }
 
-      const syncCityBtn = document.getElementById('radio-sync-city-btn');
-      if (syncCityBtn) {
+      const syncCityLabel = document.getElementById('radio-sync-city-label');
+      if (syncCityLabel) {
         const cityLbl = (r5State && r5State.city) ? r5State.city : 'Ciudad';
-        syncCityBtn.innerHTML = `<span>Sincronizar · ${cityLbl}</span>`;
+        syncCityLabel.textContent = 'Sincronizar · ' + cityLbl;
       }
 
       const presetsRow = document.getElementById('radio-presets-row');
@@ -22981,10 +23027,11 @@
         }
         if (runHeavy && typeof window.AndroidBridge.isNotificationListenerEnabled === 'function') {
           const notifEnabled = !!window.AndroidBridge.isNotificationListenerEnabled();
+          window._joyNotifListenerEnabled = notifEnabled;
           const notifBtn = document.getElementById('music-notif-perm-btn');
           if (notifBtn) notifBtn.classList.toggle('hidden', notifEnabled);
           const moreBadge = document.getElementById('music-more-badge');
-          if (moreBadge) moreBadge.style.display = notifEnabled ? 'none' : 'block';
+          if (moreBadge) moreBadge.style.display = (notifEnabled || state.audioMode === 'radio') ? 'none' : 'block';
         }
         if (typeof window.AndroidBridge.getMasterVolume === 'function' && Date.now() > (window._volWriteLockUntil || 0)) {
           const hwVol = window.AndroidBridge.getMasterVolume();
