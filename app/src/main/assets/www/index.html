@@ -7977,14 +7977,19 @@
               <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" />
             </svg>
 
-            <!-- Dynamic Phone + Battery % from Connected Phone -->
+            <!-- Dynamic Phone Battery Indicator (Visual fill in BT mode; exact % + ⚡ bolt via Wi-Fi endpoint) -->
             <div id="top-phone-wrap" onclick="openBluetoothDirect('phone')"
-              class="phone opacity-30 cursor-pointer transition-opacity duration-200" title="Teléfono no conectado">
-              <svg class="ic" viewBox="0 0 24 24">
-                <rect x="6" y="3" width="12" height="18" rx="2.5" />
-                <line x1="12" y1="17.5" x2="12.01" y2="17.5" />
+              class="phone opacity-30 cursor-pointer transition-opacity duration-200"
+              style="display:flex;align-items:center;gap:4px;" title="Teléfono no conectado">
+              <svg id="top-batt-svg" style="width:26px;height:15px;display:block;flex-shrink:0;" viewBox="0 0 28 16" fill="none">
+                <rect x="1.2" y="2.2" width="21.6" height="11.6" rx="2.8" stroke="currentColor" stroke-width="1.6" opacity="0.88" />
+                <rect x="23.8" y="5.4" width="2.2" height="5.2" rx="1" fill="currentColor" opacity="0.78" />
+                <rect id="top-batt-fill" x="3.2" y="4.2" width="0" height="7.6" rx="1.4" fill="#22c55e" />
               </svg>
-              <span id="top-phone-batt" class="tabular-nums">--%</span>
+              <svg id="top-batt-bolt" style="width:11px;height:13px;display:none;flex-shrink:0;margin-left:-2px;" viewBox="0 0 14 18" fill="none">
+                <path id="top-batt-bolt-path" d="M8.4 1L2.2 10h4.3L5.6 17l6.2-9H7.5L8.4 1z" fill="#22c55e" />
+              </svg>
+              <span id="top-phone-batt" style="display:none;" class="text-[11px] font-semibold tabular-nums">--%</span>
             </div>
 
             <!-- Quick More Settings Access -->
@@ -12072,6 +12077,9 @@
       obdSavedMac: '',
       obdSavedName: '',
       phoneBattery: -1,
+      phoneBatteryExact: false,
+      phoneCharging: false,
+      phoneBatterySource: 'none',
       phoneSignal: -1,
       callState: 'idle', // 'idle' | 'ringing' | 'dialing' | 'active'
       callName: '',
@@ -16356,6 +16364,7 @@
           { t: 'tog', l: 'Wi-Fi', v: true, d: 'Conexión inalámbrica a Internet' },
           { t: 'info', l: 'Red conectada', v: 'Desconectado' },
           { t: 'info', l: 'Dirección IP y ADB inalámbrico', v: 'Sin asignar' },
+          { t: 'act', l: 'Batería exacta del teléfono (Wi-Fi)', b: 'Configurar', d: 'Muestra % exacto y carga ⚡ al compartir Wi-Fi/Hotspot (puerto 8765)' },
           { t: 'act', l: 'Buscar redes Wi-Fi cercanas', b: 'Buscar' },
           { h: 'Zona portátil y Ubicación GPS' },
           { t: 'tog', l: 'Punto de acceso Wi-Fi (Hotspot)', v: false, d: 'Comparte datos desde o hacia la unidad Android' },
@@ -17256,6 +17265,10 @@
             } else {
               showJoyToast('Pantalla Android', 'Disponible en la tablet del vehículo', 'info');
             }
+            return;
+          }
+          if (x.l.includes('Batería exacta del teléfono')) {
+            openPhoneBatteryWifiSetup();
             return;
           }
           if (x.l.includes('Ajustes de ubicación Android')) {
@@ -21768,26 +21781,12 @@
         if (barEl) barEl.setAttribute('opacity', (phoneOnline && realSig >= 0 && b <= sigBars) ? '1' : '0.22');
       });
       const topPhoneWrap = document.getElementById('top-phone-wrap');
-      if (topPhoneWrap) {
-        topPhoneWrap.className = phoneOnline
-          ? 'phone cursor-pointer opacity-90 transition-opacity duration-300'
-          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
-      }
-      if (topBatt) {
-        const realBatt = (curDev && typeof curDev.battery === 'number' && curDev.battery >= 0)
+      const realBatt = (state.wifiConnected && state.phoneBatteryExact && typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+        ? state.phoneBattery
+        : ((curDev && typeof curDev.battery === 'number' && curDev.battery >= 0)
           ? curDev.battery
-          : (typeof state.phoneBattery === 'number' ? state.phoneBattery : -1);
-        if (phoneOnline && realBatt >= 0) {
-          topBatt.textContent = `${realBatt}%`;
-          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
-        } else if (phoneOnline) {
-          topBatt.textContent = 'BT';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
-        } else {
-          topBatt.textContent = '--%';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--mute)] opacity-35 tabular-nums transition-opacity duration-300';
-        }
-      }
+          : (typeof state.phoneBattery === 'number' ? state.phoneBattery : -1));
+      renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt);
 
       // Show/Hide All 6 Views
       document.getElementById('view-home').className = state.tab === 'home' ? 'grid grid-cols-12 gap-5 h-full items-stretch' : 'hidden';
@@ -22232,7 +22231,11 @@
       const btSub = document.getElementById('bt-card-phone-sub');
       if (btSub) {
         if (state.btEnabled && phoneOnline) {
-          const battInfo = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0) ? ` · Batería ${state.phoneBattery}%` : '';
+          const isExactBatt = !!(state.wifiConnected && state.phoneBatteryExact);
+          const chgTxt = (isExactBatt && state.phoneCharging) ? ' ⚡' : '';
+          const battInfo = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+            ? ` · Batería ${isExactBatt ? '' : '~'}${state.phoneBattery}%${chgTxt}`
+            : '';
           btSub.textContent = `Conectado${battInfo}`;
         } else {
           btSub.textContent = state.btEnabled ? (curDev ? `Vinculado: ${curDev.name} (toca para conectar)` : 'Toca para vincular teléfono') : 'Toca para activar';
@@ -22249,7 +22252,11 @@
         if (!state.btEnabled) {
           btSubStatus.textContent = 'Bluetooth apagado';
         } else if (phoneOnline) {
-          const bStr = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0) ? ` · Batería ${state.phoneBattery}%` : '';
+          const isExactBatt = !!(state.wifiConnected && state.phoneBatteryExact);
+          const chgTxt = (isExactBatt && state.phoneCharging) ? ' ⚡' : '';
+          const bStr = (typeof state.phoneBattery === 'number' && state.phoneBattery >= 0)
+            ? ` · Batería ${isExactBatt ? '' : '~'}${state.phoneBattery}%${chgTxt}`
+            : '';
           btSubStatus.textContent = `Conectado${bStr} · Audio / Llamadas`;
         } else if (state.obdConnected) {
           btSubStatus.textContent = 'OBD2 conectado · Esperando teléfono';
@@ -22893,17 +22900,147 @@
       }
     }
 
+    function openPhoneBatteryWifiSetup() {
+      let info = {
+        running: false,
+        wifiConnected: !!state.wifiConnected,
+        ip: state.wifiIp || '',
+        port: 8765,
+        macrodroidUrl: 'http://' + (state.wifiIp || '192.168.43.xxx') + ':8765/phone?batt=[battery]&charging=[power]',
+        udpTarget: '255.255.255.255:8765',
+        udpPayload: 'JOYOS:[battery]:[power]',
+        exact: !!(state.wifiConnected && state.phoneBatteryExact),
+        battery: state.phoneBattery,
+        charging: !!state.phoneCharging,
+        source: state.phoneBatterySource || 'none',
+        ageSec: -1
+      };
+      if (window.AndroidBridge && typeof window.AndroidBridge.getPhoneTelemetryEndpointInfo === 'function') {
+        try {
+          const parsed = JSON.parse(window.AndroidBridge.getPhoneTelemetryEndpointInfo() || '{}');
+          if (parsed && typeof parsed === 'object') info = Object.assign(info, parsed);
+        } catch (e) { }
+      }
+      const statusLine = info.exact && info.battery >= 0
+        ? ('ACTIVO (' + info.source + '): ' + info.battery + '%' + (info.charging ? ' · Cargando ⚡' : '') + (info.ageSec >= 0 ? (' (hace ' + info.ageSec + 's)') : ''))
+        : (info.wifiConnected ? 'EN ESPERA DE SEÑAL DEL TELÉFONO' : 'SIN WI-FI (usando ícono visual Bluetooth)');
+      const guideText = [
+        'ESTADO: ' + statusLine,
+        'IP TABLET: ' + (info.ip || 'Conecta el Hotspot del teléfono'),
+        'PUERTO LOCAL: ' + (info.port || 8765),
+        '',
+        '=== OPCIÓN 1 (UDP · SIN DEPENDER DE IP) ===',
+        'Destino: ' + info.udpTarget,
+        'Mensaje: ' + info.udpPayload,
+        '(En MacroDroid: Acción "Enviar paquete UDP" cada vez que cambie la batería o al conectar/desconectar cargador)',
+        '',
+        '=== OPCIÓN 2 (HTTP GET · MacroDroid / Tasker / Rutinas) ===',
+        info.macrodroidUrl,
+        '',
+        'PRUEBA RÁPIDA EN EL NAVEGADOR DEL CELULAR:',
+        'http://' + (info.ip || '192.168.43.xxx') + ':' + (info.port || 8765) + '/phone?batt=78&charging=1'
+      ].join('\n');
+      showJoySysDialog({
+        title: '🔋 Batería exacta del teléfono (Wi-Fi)',
+        msg: 'Cuando compartas Wi-Fi/Hotspot y tu celular envíe el dato, JoyOS mostrará el % exacto y el rayo ⚡. Sin Wi-Fi verás solo el nivel visual verde/amarillo.',
+        preText: guideText,
+        confirmLabel: 'Copiar URL HTTP',
+        cancelLabel: 'Cerrar',
+        onConfirm: function () {
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(info.macrodroidUrl);
+            }
+          } catch (e) { }
+          showJoyToast('URL copiada', info.macrodroidUrl, 'ok');
+        }
+      });
+    }
+
+    function renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt) {
+      const hasExactWifi = !!(state.wifiConnected && state.phoneBatteryExact && typeof realBatt === 'number' && realBatt >= 0);
+      const isOnline = !!phoneOnline || hasExactWifi;
+      const isCharging = !!(hasExactWifi && state.phoneCharging);
+      const battFill = document.getElementById('top-batt-fill');
+      const battBolt = document.getElementById('top-batt-bolt');
+      const battBoltPath = document.getElementById('top-batt-bolt-path');
+      const isLow = typeof realBatt === 'number' && realBatt >= 0 && realBatt <= 30;
+      const fillColor = isLow ? (state.theme === 'light' ? '#d97706' : '#facc15') : '#22c55e';
+
+      if (topPhoneWrap) {
+        topPhoneWrap.className = isOnline
+          ? 'phone cursor-pointer opacity-95 transition-opacity duration-300'
+          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
+        if (hasExactWifi) {
+          topPhoneWrap.setAttribute('title', 'Teléfono: ' + realBatt + '%' + (isCharging ? ' · Cargando ⚡' : '') + ' (Wi-Fi exacto)');
+        } else if (isOnline && realBatt >= 0) {
+          topPhoneWrap.setAttribute('title', 'Teléfono (Bluetooth): ~' + realBatt + '% · Comparte Wi-Fi para % exacto');
+        } else if (isOnline) {
+          topPhoneWrap.setAttribute('title', 'Teléfono conectado por Bluetooth');
+        } else {
+          topPhoneWrap.setAttribute('title', 'Teléfono no conectado');
+        }
+      }
+
+      if (battFill) {
+        if (isOnline && typeof realBatt === 'number' && realBatt >= 0) {
+          const fillW = realBatt <= 0 ? 0 : Math.max(2.0, Math.min(17.6, (realBatt / 100) * 17.6));
+          battFill.setAttribute('width', fillW.toFixed(1));
+          battFill.setAttribute('fill', fillColor);
+        } else {
+          battFill.setAttribute('width', '0');
+        }
+      }
+
+      if (battBolt) {
+        battBolt.style.display = isCharging ? 'inline-block' : 'none';
+      }
+      if (battBoltPath) {
+        battBoltPath.setAttribute('fill', isLow ? fillColor : '#22c55e');
+      }
+
+      if (topBatt) {
+        if (hasExactWifi) {
+          topBatt.textContent = realBatt + '%';
+          topBatt.style.display = 'inline';
+          topBatt.style.color = isCharging ? fillColor : '';
+          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
+        } else if (isOnline && realBatt >= 0) {
+          // Pure Bluetooth HFP: show ONLY the visual color-coded battery icon (no misleading coarse % jumps)
+          topBatt.textContent = '';
+          topBatt.style.display = 'none';
+          topBatt.style.color = '';
+        } else if (isOnline) {
+          topBatt.textContent = 'BT';
+          topBatt.style.display = 'inline';
+          topBatt.style.color = '';
+          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
+        } else {
+          topBatt.textContent = '--%';
+          topBatt.style.display = 'none';
+          topBatt.style.color = '';
+        }
+      }
+    }
+
+    window.onPhoneBatteryTelemetry = function (data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.battery === 'number' && data.battery >= 0 && data.battery <= 100) {
+        state.phoneBattery = Math.round(data.battery);
+        state.phoneBatteryExact = data.exact !== false;
+        state.phoneCharging = !!data.charging;
+        state.phoneBatterySource = data.source || 'wifi-http';
+        state.wifiConnected = true;
+        syncTopBarPhoneReadouts();
+      }
+    };
+
     let _hwPollTick = 0;
     function syncTopBarPhoneReadouts() {
       const topBatt = document.getElementById('top-phone-batt');
       const topSig = document.getElementById('top-signal-icon');
       const topPhoneWrap = document.getElementById('top-phone-wrap');
-      const phoneOnline = !!state.phoneConnected;
-      if (topPhoneWrap) {
-        topPhoneWrap.className = phoneOnline
-          ? 'phone cursor-pointer opacity-90 transition-opacity duration-300'
-          : 'phone cursor-pointer opacity-25 transition-opacity duration-300';
-      }
+      const phoneOnline = !!state.phoneConnected || !!(state.wifiConnected && state.phoneBatteryExact && state.phoneBattery >= 0);
       if (topSig) {
         const realSig = typeof state.phoneSignal === 'number' ? state.phoneSignal : -1;
         const sigBars = phoneOnline && realSig >= 0 ? Math.max(0, Math.min(4, realSig)) : 0;
@@ -22915,19 +23052,8 @@
           if (barEl) barEl.setAttribute('opacity', (phoneOnline && realSig >= 0 && b <= sigBars) ? '1' : '0.22');
         });
       }
-      if (topBatt) {
-        const realBatt = typeof state.phoneBattery === 'number' ? state.phoneBattery : -1;
-        if (phoneOnline && realBatt >= 0) {
-          topBatt.textContent = `${realBatt}%`;
-          topBatt.className = 'text-[11px] font-semibold text-[var(--ink)] tabular-nums transition-opacity duration-300';
-        } else if (phoneOnline) {
-          topBatt.textContent = 'BT';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--accent)] opacity-80 tabular-nums transition-opacity duration-300';
-        } else {
-          topBatt.textContent = '--%';
-          topBatt.className = 'text-[11px] font-semibold text-[var(--mute)] opacity-35 tabular-nums transition-opacity duration-300';
-        }
-      }
+      const realBatt = typeof state.phoneBattery === 'number' ? state.phoneBattery : -1;
+      renderTopBarBatteryVisual(phoneOnline, realBatt, topPhoneWrap, topBatt);
     }
 
     function updateHardwareStatus(forceHeavy) {
@@ -22970,6 +23096,18 @@
             : (w.enabled ? 'Desconectado' : 'Apagado');
           setAjCatInfo('wifi', 'Red conectada', connLabel);
           setAjCatInfo('wifi', 'Dirección IP y ADB inalámbrico', w.ip ? `${w.ip} (adb connect ${w.ip}:5555)` : 'Sin IP asignada');
+          if (!w.connected) {
+            state.phoneBatteryExact = false;
+            state.phoneCharging = false;
+            state.phoneBatterySource = 'bt-hfp';
+          }
+          const wifiCat = ajData.find(c => c.id === 'wifi');
+          const battRow = wifiCat && wifiCat.it ? wifiCat.it.find(x => x.l === 'Batería exacta del teléfono (Wi-Fi)') : null;
+          if (battRow) {
+            battRow.d = (state.wifiConnected && state.phoneBatteryExact && state.phoneBattery >= 0)
+              ? ('Activo: ' + state.phoneBattery + '%' + (state.phoneCharging ? ' · Cargando ⚡' : '') + ' (' + (state.phoneBatterySource || 'Wi-Fi') + ')')
+              : (w.ip ? ('Escuchando en http://' + w.ip + ':8765/phone · UDP 8765') : 'Conecta Hotspot del teléfono para activar % exacto y carga ⚡');
+          }
         }
       } catch (e) { }
 
@@ -22983,6 +23121,10 @@
           state.phoneConnected = typeof b.phoneConnected === 'boolean' ? b.phoneConnected : !!b.connected;
           state.btConnected = !!b.connected || state.phoneConnected;
           state.obdConnected = typeof b.obdConnected === 'boolean' ? b.obdConnected : state.obdConnected;
+          const bExact = !!(b.phoneBatteryExact && state.wifiConnected);
+          state.phoneBatteryExact = bExact;
+          state.phoneCharging = bExact && !!b.phoneCharging;
+          state.phoneBatterySource = b.phoneBatterySource || (bExact ? 'wifi-http' : 'bt-hfp');
           if (typeof b.phoneBattery === 'number') {
             if (b.phoneBattery >= 0 || !state.phoneConnected) {
               state.phoneBattery = b.phoneBattery;
