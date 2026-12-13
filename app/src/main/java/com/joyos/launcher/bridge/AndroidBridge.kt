@@ -1975,9 +1975,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.14"
+            pInfo.versionName ?: "1.1.15"
         } catch (_: Throwable) {
-            "1.1.14"
+            "1.1.15"
         }
     }
 
