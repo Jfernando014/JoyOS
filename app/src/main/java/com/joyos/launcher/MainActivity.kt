@@ -17,6 +17,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.location.LocationManager
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -35,6 +36,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import android.util.LruCache
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -89,6 +91,38 @@ class MainActivity : ComponentActivity() {
 
     @Volatile
     private var screenTimeoutMode: String = "never"
+
+    private var baselineWebScale: Float = 0f
+    private var softKeyboardWasOpen: Boolean = false
+    private val imeVisibleRect = Rect()
+    private val imeLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+        try {
+            val decor = window?.decorView ?: return@OnGlobalLayoutListener
+            val fullH = decor.rootView?.height ?: 0
+            if (fullH <= 0) return@OnGlobalLayoutListener
+            decor.getWindowVisibleDisplayFrame(imeVisibleRect)
+            val visH = imeVisibleRect.height()
+            val kbThreshold = (fullH * 0.18f).toInt().coerceAtLeast(100)
+            val kbOpen = (fullH - visH) > kbThreshold
+            if (softKeyboardWasOpen && !kbOpen) {
+                softKeyboardWasOpen = false
+                mediaPollHandler.postDelayed({
+                    resetWebViewScaleAndScroll()
+                    try {
+                        if (::webView.isInitialized) {
+                            webView.evaluateJavascript(
+                                "if (typeof window.resetJoyViewportScale === 'function') window.resetJoyViewportScale(true);",
+                                null
+                            )
+                        }
+                    } catch (_: Throwable) {}
+                }, 50L)
+                mediaPollHandler.postDelayed({ resetWebViewScaleAndScroll() }, 240L)
+            } else if (kbOpen) {
+                softKeyboardWasOpen = true
+            }
+        } catch (_: Throwable) {}
+    }
 
     private var mediaSessionManager: MediaSessionManager? = null
     private val controllerCallbacks = mutableMapOf<MediaController, MediaController.Callback>()
@@ -187,6 +221,7 @@ class MainActivity : ComponentActivity() {
             onSetScreenTimeout = { mode -> runOnUiThread { applyScreenTimeoutMode(mode) } },
             onRequestPermissions = { runOnUiThread { ensureAutomotivePermissions() } },
             onClearWebCache = { runOnUiThread { try { webView.clearCache(true) } catch (_: Throwable) {} } },
+            onResetWebViewZoom = { runOnUiThread { resetWebViewScaleAndScroll() } },
             onReloadUi = { runOnUiThread { loadJoyOS() } },
             onEvaluateJs = { script -> runOnUiThread { webView.evaluateJavascript(script, null) } },
             onMediaTransportAction = { action ->
@@ -356,6 +391,9 @@ class MainActivity : ComponentActivity() {
         tpmsReceiver.handleUsbAttachIntent(intent)
 
         configureWebView()
+        try {
+            window.decorView.viewTreeObserver.addOnGlobalLayoutListener(imeLayoutListener)
+        } catch (_: Throwable) {}
         loadJoyOS()
         lifecycleScope.launch(Dispatchers.IO) {
             try { bridge.warmInstalledAppsCache() } catch (_: Throwable) {}
@@ -2408,6 +2446,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
+        try { window.decorView.viewTreeObserver.removeOnGlobalLayoutListener(imeLayoutListener) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
         try { gpsManager.stopTracking() } catch (_: Throwable) {}
         try { obdManager.stop() } catch (_: Throwable) {}
@@ -2548,6 +2587,7 @@ class MainActivity : ComponentActivity() {
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 textZoom = 100
+                setSupportZoom(false)
                 displayZoomControls = false
                 builtInZoomControls = false
                 try {
@@ -2567,8 +2607,23 @@ class MainActivity : ComponentActivity() {
                     return serveCachedMapTile(urlStr)
                 }
 
+                override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
+                    super.onScaleChanged(view, oldScale, newScale)
+                    if (newScale <= 0f) return
+                    if (baselineWebScale <= 0f || (!softKeyboardWasOpen && newScale < baselineWebScale)) {
+                        baselineWebScale = newScale
+                    } else if (!softKeyboardWasOpen && newScale > baselineWebScale * 1.06f) {
+                        mediaPollHandler.postDelayed({ resetWebViewScaleAndScroll() }, 60L)
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    try {
+                        @Suppress("DEPRECATION")
+                        val initialScaleVal = view?.scale ?: 0f
+                        if (initialScaleVal > 0f) baselineWebScale = initialScaleVal
+                    } catch (_: Throwable) {}
                     try {
                         val initialVol = bridge.getMasterVolume()
                         evaluateJavascript(
@@ -2581,6 +2636,37 @@ class MainActivity : ComponentActivity() {
 
             addJavascriptInterface(bridge, "AndroidBridge")
         }
+    }
+
+    /**
+     * Resets WebView visual scale and scroll position back to JoyOS's exact 1040px overview baseline
+     * after Chromium 61 input auto-zoom or soft-keyboard dismissal.
+     */
+    private fun resetWebViewScaleAndScroll() {
+        if (!::webView.isInitialized) return
+        try {
+            webView.scrollTo(0, 0)
+            try {
+                webView.settings.setSupportZoom(true)
+                var guard = 0
+                while (webView.zoomOut() && guard < 12) {
+                    guard++
+                }
+                if (baselineWebScale > 0f) {
+                    @Suppress("DEPRECATION")
+                    val curScale = webView.scale
+                    if (curScale > baselineWebScale * 1.02f) {
+                        val factor = (baselineWebScale / curScale).coerceIn(0.25f, 0.99f)
+                        try { webView.zoomBy(factor) } catch (_: Throwable) {}
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try { webView.settings.setSupportZoom(false) } catch (_: Throwable) {}
+            }
+            webView.scrollTo(0, 0)
+            hideSystemUI()
+        } catch (_: Throwable) {}
     }
 
     private val mapTileCacheDir: File by lazy {

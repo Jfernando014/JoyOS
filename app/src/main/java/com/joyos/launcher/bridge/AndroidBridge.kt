@@ -85,6 +85,7 @@ class AndroidBridge(
     private val onSetScreenTimeout: ((String) -> Unit)? = null,
     private val onRequestPermissions: (() -> Unit)? = null,
     private val onClearWebCache: (() -> Unit)? = null,
+    private val onResetWebViewZoom: (() -> Unit)? = null,
     private val onReloadUi: (() -> Unit)? = null,
     private val onEvaluateJs: ((String) -> Unit)? = null,
     private val onMediaTransportAction: ((String) -> Boolean)? = null,
@@ -2087,6 +2088,20 @@ class AndroidBridge(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Resets Chromium WebView zoom scale & scroll offset back to JoyOS's baseline overview scale
+     * after soft-keyboard input dismissal (prevents stuck input zoom on Android 8.1 WebView).
+     */
+    @JavascriptInterface
+    fun resetWebViewZoom(): Boolean {
+        return try {
+            onResetWebViewZoom?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 

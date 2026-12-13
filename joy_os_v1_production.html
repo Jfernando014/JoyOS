@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta id="joy-viewport-meta" name="viewport" content="width=1040" />
+  <meta id="joy-viewport-meta" name="viewport" content="width=1040, user-scalable=no" />
   <!-- JOYOS_PROD_VER=1.1.14 -->
   <title>JoyOS Production v1.1.14 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
@@ -23434,6 +23434,81 @@
       updateSoundStageUI();
       if (typeof syncAppsDrawerScrollbar === 'function') syncAppsDrawerScrollbar();
     });
+
+    // Prevent stuck Chromium 61 WebView input auto-zoom: restore exact 1040px overview scale on blur / Enter / IME dismiss
+    function isEditableFieldEl(el) {
+      if (!el || !el.tagName) return false;
+      const tag = String(el.tagName).toUpperCase();
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const tp = String(el.type || 'text').toLowerCase();
+        return tp !== 'range' && tp !== 'checkbox' && tp !== 'radio' && tp !== 'button' && tp !== 'submit' && tp !== 'color';
+      }
+      return !!el.isContentEditable;
+    }
+
+    let _joyZoomResetTimerA = null;
+    let _joyZoomResetTimerB = null;
+
+    window.resetJoyViewportScale = function (fromNative) {
+      try {
+        if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+        if (document.documentElement) {
+          document.documentElement.scrollTop = 0;
+          document.documentElement.scrollLeft = 0;
+        }
+        if (document.body) {
+          document.body.scrollTop = 0;
+          document.body.scrollLeft = 0;
+        }
+        const vpMeta = document.getElementById('joy-viewport-meta');
+        if (vpMeta && typeof vpMeta.setAttribute === 'function') {
+          vpMeta.setAttribute('content', 'width=1041, user-scalable=no');
+          setTimeout(function () {
+            try { vpMeta.setAttribute('content', 'width=1040, user-scalable=no'); } catch (e2) { }
+          }, 40);
+        }
+        if (!fromNative && window.AndroidBridge && typeof window.AndroidBridge.resetWebViewZoom === 'function') {
+          try { window.AndroidBridge.resetWebViewZoom(); } catch (e3) { }
+        }
+      } catch (e) { }
+    };
+
+    function scheduleViewportScaleRestore() {
+      if (_joyZoomResetTimerA) clearTimeout(_joyZoomResetTimerA);
+      if (_joyZoomResetTimerB) clearTimeout(_joyZoomResetTimerB);
+      _joyZoomResetTimerA = setTimeout(function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          window.resetJoyViewportScale(false);
+        }
+      }, 65);
+      _joyZoomResetTimerB = setTimeout(function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          window.resetJoyViewportScale(false);
+        }
+      }, 280);
+    }
+
+    document.addEventListener('focusout', function (ev) {
+      if (isEditableFieldEl(ev && ev.target)) {
+        scheduleViewportScaleRestore();
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Enter' && ev.target && String(ev.target.tagName || '').toUpperCase() === 'INPUT' && isEditableFieldEl(ev.target)) {
+        const tgt = ev.target;
+        setTimeout(function () {
+          try { if (document.activeElement === tgt && typeof tgt.blur === 'function') tgt.blur(); } catch (e) { }
+        }, 35);
+      }
+    });
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', function () {
+        if (!isEditableFieldEl(document.activeElement)) {
+          scheduleViewportScaleRestore();
+        }
+      });
+    }
     ['pointerdown', 'keydown', 'touchstart'].forEach(evtName => {
       document.addEventListener(evtName, () => scheduleIdleScreensaver(), { passive: true });
     });
