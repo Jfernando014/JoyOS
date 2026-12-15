@@ -105,6 +105,7 @@ class AndroidBridge(
     private val onGetObdSetupStatus: (() -> String)? = null,
     private val onScanObdDtcsAsync: (() -> Unit)? = null,
     private val onClearObdDtcsAsync: (() -> Unit)? = null,
+    private val onRunObdHealthCheckupAsync: (() -> Unit)? = null,
     private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
     private val onResetBluetoothStack: (() -> String)? = null,
     private val onRecoverBtAudio: (() -> String)? = null,
@@ -706,6 +707,20 @@ class AndroidBridge(
     fun clearObdDtcsAsync(): Boolean {
         return try {
             onClearObdDtcsAsync?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Runs a comprehensive Pre-Trip OBD2 Diagnostic Health Checkup asynchronously on the active ELM327 link
+     * and pushes the scored JSON balance report to `window.onObdHealthCheckupResult(report)`.
+     */
+    @JavascriptInterface
+    fun runObdHealthCheckupAsync(): Boolean {
+        return try {
+            onRunObdHealthCheckupAsync?.invoke()
             true
         } catch (_: Throwable) {
             false

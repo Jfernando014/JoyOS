@@ -270,6 +270,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             },
+            onRunObdHealthCheckupAsync = {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val res = try { obdManager.requestFullHealthCheckup() } catch (e: Throwable) {
+                        JSONObject().put("ok", false).put("error", e.message ?: "Error en chequeo pre-viaje")
+                    }
+                    runOnUiThread {
+                        try {
+                            if (::webView.isInitialized) {
+                                webView.evaluateJavascript("if (typeof window.onObdHealthCheckupResult === 'function') window.onObdHealthCheckupResult($res);", null)
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+            },
             onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
             onResetBluetoothStack = { resetBluetoothStackFromUi() },
             onRecoverBtAudio = { recoverBtAudioRouteFromUi() },
