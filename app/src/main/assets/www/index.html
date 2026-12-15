@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040, user-scalable=no" />
-  <!-- JOYOS_PROD_VER=1.1.15 -->
-  <title>JoyOS Production v1.1.15 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.16 -->
+  <title>JoyOS Production v1.1.16 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7805,7 +7805,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.15</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.16</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -8758,10 +8758,17 @@
                   </div>
                   <div class="flex items-center justify-between gap-2 pt-0.5">
                     <span id="ck-fs-mil-badge" class="text-[11px] font-semibold text-emerald-400 truncate">ECU OK · 0 fallas</span>
-                    <button type="button" onclick="openObdDtcModal(event)"
-                      class="pressable px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-bold text-[11px] shrink-0">
-                      Check Engine
-                    </button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" id="ck-fs-checkup-btn" onclick="openObdCheckupModal(event)"
+                        style="background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#34d399;"
+                        class="pressable px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0">
+                        Pre-Viaje
+                      </button>
+                      <button type="button" onclick="openObdDtcModal(event)"
+                        class="pressable px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-bold text-[11px] shrink-0">
+                        Check Engine
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -8784,6 +8791,11 @@
                 <button type="button" onclick="openObdDtcModal(event)" id="ck-mini-dtc-btn"
                   class="pressable ethereal-pill rounded-full px-3 py-1 font-semibold text-[var(--accent)]">
                   Escáner Check Engine
+                </button>
+                <button type="button" onclick="openObdCheckupModal(event)" id="ck-mini-checkup-btn"
+                  style="border-color:rgba(52,211,153,0.42);"
+                  class="pressable ethereal-pill rounded-full px-3 py-1 font-semibold text-emerald-400">
+                  Chequeo Pre-Viaje
                 </button>
               </div>
 
@@ -11395,7 +11407,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.15';
+    const JOYOS_VERSION = '1.1.16';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12677,7 +12689,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.15',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.16',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -16416,6 +16428,7 @@
           { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Emite tono acústico en sobrecalentamiento, llanta baja o exceso' },
           { h: 'Sensores, Odómetro y R5' },
           { t: 'info', l: 'Adaptador OBD2', v: 'Sin conexión OBD2' },
+          { t: 'act', l: 'Chequeo OBD2 Pre-Viaje (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
           { t: 'info', l: 'Sensores de llantas', v: 'Sin receptor TPMS' },
           { t: 'info', l: 'Trip actual (Odómetro parcial)', v: '0,0 km' },
           { t: 'act', l: 'Reiniciar Trip parcial', b: 'Reiniciar', d: 'Pone en cero el recorrido parcial del viaje actual' },
@@ -17351,6 +17364,10 @@
           }
           if (x.l.includes('Reparar audio Bluetooth')) {
             triggerBtAudioRecovery(b);
+            return;
+          }
+          if (x.l.includes('Chequeo OBD2 Pre-Viaje')) {
+            openObdCheckupModal();
             return;
           }
           if (x.l.includes('Emparejar Bluetooth Android') || x.l.includes('OBD2') || x.l.includes('Vincular')) {
@@ -21523,7 +21540,7 @@
       if (!ov) {
         ov = document.createElement('div');
         ov.id = 'obd-dtc-modal-overlay';
-        ov.style.cssText = 'position:fixed;inset:0;z-index:9990;background:rgba(2,6,23,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+        ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9990;background:rgba(2,6,23,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
         ov.onclick = function (ev) { if (ev.target === ov) closeObdDtcModal(); };
         ov.innerHTML =
           '<div class="ethereal-card rounded-3xl p-5 flex flex-col gap-3" style="width:100%;max-width:540px;max-height:82vh;">' +
@@ -21536,9 +21553,12 @@
             '</div>' +
             '<div id="obd-dtc-results-box" style="max-height:220px;" class="overflow-y-auto flex flex-col gap-2 py-1"></div>' +
             '<div class="text-[11px] text-[var(--mute)] leading-snug">Nota técnica: Vgate iCar Pro lee toda la ECU del motor vía OBD-II estándar (RPM, velocidad, acelerador, carga, MAP, voltaje, fallas). Luces y puertas van por red de carrocería (CANBUS aparte).</div>' +
-            '<div class="flex items-center justify-between gap-2 pt-1">' +
-              '<button type="button" id="btn-obd-dtc-clear" onclick="clearObdDtcsFromModal()" class="pressable px-3.5 py-2 rounded-xl border border-[var(--line)] text-xs font-semibold text-amber-400">Borrar códigos (Modo 04)</button>' +
-              '<button type="button" id="btn-obd-dtc-scan" onclick="runObdDtcScan()" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Escanear ahora</button>' +
+            '<div class="flex items-center justify-between gap-2 pt-1 flex-wrap">' +
+              '<button type="button" id="btn-obd-dtc-clear" onclick="clearObdDtcsFromModal()" class="pressable px-3 py-2 rounded-xl border border-[var(--line)] text-xs font-semibold text-amber-400">Borrar códigos</button>' +
+              '<div class="flex items-center gap-2">' +
+                '<button type="button" onclick="closeObdDtcModal(); openObdCheckupModal();" style="border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.16);color:#34d399;" class="pressable px-3.5 py-2 rounded-xl text-xs font-bold">Balance Pre-Viaje ↗</button>' +
+                '<button type="button" id="btn-obd-dtc-scan" onclick="runObdDtcScan()" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Escanear ahora</button>' +
+              '</div>' +
             '</div>' +
           '</div>';
         document.body.appendChild(ov);
@@ -21624,6 +21644,287 @@
       } else {
         showJoyToast('Check Engine', res.error || 'No se pudieron borrar los códigos', 'warn');
       }
+    };
+
+    // --- OBD2 FULL PRE-TRIP HEALTH CHECKUP & BALANCE MODAL ---
+    let _lastObdCheckupReport = safeGetStorage('joyos_last_obd_checkup_v1') || null;
+    let _obdCheckupRunning = false;
+
+    function openObdCheckupModal(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      let ov = document.getElementById('obd-checkup-overlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'obd-checkup-overlay';
+        ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9992;background:rgba(2,6,23,0.82);display:flex;align-items:center;justify-content:center;padding:14px;';
+        ov.onclick = function (ev) { if (ev.target === ov) closeObdCheckupModal(); };
+        ov.innerHTML =
+          '<div class="ethereal-card rounded-3xl p-4 flex flex-col" style="width:100%;max-width:760px;max-height:88vh;gap:12px;">' +
+            '<div class="flex items-center justify-between gap-2 shrink-0">' +
+              '<div class="min-w-0">' +
+                '<h3 class="font-sora text-base font-bold text-[var(--ink)]">Chequeo Pre-Viaje · Balance Completo OBD-II</h3>' +
+                '<p id="obd-checkup-sub" class="text-xs text-[var(--mute)] mt-0.5">Fallas activas/pendientes, batería/alternador, refrigeración, mezcla LTFT/STFT, vacío, O2 y monitores ECU</p>' +
+              '</div>' +
+              '<div class="flex items-center gap-2 shrink-0">' +
+                '<button type="button" id="btn-obd-checkup-run" onclick="runObdHealthCheckup()" class="pressable px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Evaluar ahora</button>' +
+                '<button type="button" onclick="closeObdCheckupModal()" class="pressable w-8 h-8 rounded-full bt-soft-item flex items-center justify-center text-sm font-bold">✕</button>' +
+              '</div>' +
+            '</div>' +
+            '<div id="obd-checkup-body" style="flex:1;min-height:0;overflow-y:auto;padding-right:4px;" class="flex flex-col gap-3"></div>' +
+          '</div>';
+        document.body.appendChild(ov);
+      }
+      ov.style.display = 'flex';
+      if (state.obdConnected || !(window.AndroidBridge && typeof window.AndroidBridge.runObdHealthCheckupAsync === 'function')) {
+        runObdHealthCheckup();
+      } else if (_lastObdCheckupReport && _lastObdCheckupReport.ok) {
+        renderObdHealthCheckupReport(_lastObdCheckupReport, true);
+      } else {
+        runObdHealthCheckup();
+      }
+    }
+
+    function closeObdCheckupModal() {
+      const ov = document.getElementById('obd-checkup-overlay');
+      if (ov) ov.style.display = 'none';
+    }
+
+    function runObdHealthCheckup() {
+      if (_obdCheckupRunning) return;
+      _obdCheckupRunning = true;
+      const btn = document.getElementById('btn-obd-checkup-run');
+      const sub = document.getElementById('obd-checkup-sub');
+      const body = document.getElementById('obd-checkup-body');
+      if (btn) { btn.disabled = true; btn.textContent = 'Evaluando...'; }
+      if (sub) sub.textContent = 'Leyendo todos los subsistemas de la ECU (Fallas, Alternador, Refrigeración, LTFT/STFT, O2, Monitores)...';
+      if (body) {
+        body.innerHTML =
+          '<div class="bt-soft-item rounded-2xl p-6 text-center flex flex-col items-center gap-2">' +
+            '<div class="text-sm font-bold text-[var(--accent)]">Analizando ECU del Chevrolet Joy...</div>' +
+            '<div class="text-xs text-[var(--mute)]">Consultando códigos (03/07/0A), voltaje interno ECU, mezcla largo plazo (LTFT), vacío MAP, sensor O2 y monitores de emisiones (~4 seg).</div>' +
+          '</div>';
+      }
+      if (window.AndroidBridge && typeof window.AndroidBridge.runObdHealthCheckupAsync === 'function') {
+        try {
+          window.AndroidBridge.runObdHealthCheckupAsync();
+        } catch (e) {
+          _obdCheckupRunning = false;
+          window.onObdHealthCheckupResult({ ok: false, error: 'Error llamando al escáner OBD2' });
+        }
+      } else {
+        // Web preview mock for desktop verification
+        setTimeout(function () {
+          window.onObdHealthCheckupResult({
+            ok: true,
+            timestamp: Date.now(),
+            score: 96,
+            verdict: 'ready',
+            verdictTitle: 'APTO PARA VIAJAR',
+            verdictSubtitle: 'Todos los sistemas de motor, carga y mezcla están en rango óptimo (Vista previa).',
+            engineRunning: true,
+            rpm: 840,
+            speedKmh: 0,
+            coolantTempC: 90,
+            voltage: 14.2,
+            ltftPct: 1.6,
+            stftPct: -0.8,
+            vin: '9BGKL48T0NB000000',
+            deviceName: 'Vgate iCar Pro (Preview)',
+            transport: 'ble-gatt',
+            milOn: false,
+            dtcCount: 0,
+            okCount: 9,
+            warnCount: 0,
+            failCount: 0,
+            storedDtcs: [],
+            pendingDtcs: [],
+            permanentDtcs: [],
+            readiness: {
+              supported: true,
+              readyCount: 6,
+              totalCount: 6,
+              items: [
+                { name: 'Fallo de encendido (Misfire)', ready: true },
+                { name: 'Sistema de combustible', ready: true },
+                { name: 'Componentes del motor', ready: true },
+                { name: 'Catalizador', ready: true },
+                { name: 'Sensor de Oxígeno (O2)', ready: true },
+                { name: 'Calefactor Sensor O2', ready: true }
+              ]
+            },
+            checks: [
+              { category: 'motor', name: 'Códigos de falla ECU (MIL)', value: '0 fallas · MIL apagada', normalRange: '0 fallas', status: 'ok', detail: 'Sin códigos activos, pendientes ni permanentes.' },
+              { category: 'electrico', name: 'Alternador y Carga', value: '14.2 V', normalRange: '13.3 – 14.8 V', status: 'ok', detail: 'Alternador cargando batería dentro del rango óptimo.' },
+              { category: 'motor', name: 'Refrigeración (Refrigerante)', value: '90 °C', normalRange: '80 – 102 °C', status: 'ok', detail: 'Temperatura térmica óptima de trabajo.' },
+              { category: 'mezcla', name: 'Ajuste Mezcla Largo Plazo (LTFT)', value: '+1.6%', normalRange: '±8%', status: 'ok', detail: 'Inyección y relación aire/combustible balanceadas.' },
+              { category: 'mezcla', name: 'Vacío del Múltiple (MAP)', value: '31 kPa', normalRange: '24 – 46 kPa (ralentí)', status: 'ok', detail: 'Vacío de admisión saludable.' },
+              { category: 'sensores', name: 'Monitores de Autodiagnóstico ECU', value: '6 / 6 listos', normalRange: 'Todos completos', status: 'ok', detail: 'Autodiagnósticos de emisiones completados.' }
+            ],
+            recommendations: [
+              'Motor, alternador, mezcla y sensores OBD-II sin anomalías. ¡Buen viaje!',
+              'Recuerda revisar físicamente presión de llantas, aceite y nivel de refrigerante.'
+            ]
+          });
+        }, 350);
+      }
+    }
+
+    function formatCheckupTime(ts) {
+      if (!ts) return '';
+      try {
+        const d = new Date(ts);
+        return d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' }) + ' · ' +
+          d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return ''; }
+    }
+
+    function renderObdHealthCheckupReport(res, isCached) {
+      const body = document.getElementById('obd-checkup-body');
+      const sub = document.getElementById('obd-checkup-sub');
+      if (!body) return;
+      if (!res || !res.ok) {
+        if (sub) sub.textContent = 'No se pudo completar el chequeo OBD2';
+        let errHtml = '<div class="bt-soft-item rounded-2xl p-5 text-center flex flex-col items-center gap-2">' +
+          '<div class="text-sm font-bold text-amber-400">' + escapeObdHtml((res && res.error) ? res.error : 'Adaptador OBD2 no conectado') + '</div>' +
+          '<div class="text-xs text-[var(--mute)]">Asegúrate de tener el Vgate iCar Pro conectado y el switch del carro en ON o motor encendido.</div>';
+        if (_lastObdCheckupReport && _lastObdCheckupReport.ok) {
+          errHtml += '<button type="button" onclick="renderObdHealthCheckupReport(_lastObdCheckupReport, true)" class="pressable mt-2 px-3.5 py-1.5 rounded-xl border border-[var(--line)] text-xs font-semibold text-[var(--accent)]">Ver último balance guardado (' + escapeObdHtml(formatCheckupTime(_lastObdCheckupReport.timestamp)) + ')</button>';
+        }
+        errHtml += '</div>';
+        body.innerHTML = errHtml;
+        return;
+      }
+
+      const verdict = res.verdict || 'ready';
+      const vColor = verdict === 'critical' ? '#f43f5e' : (verdict === 'caution' ? '#f59e0b' : '#22c55e');
+      const vBg = verdict === 'critical' ? 'rgba(244,63,94,0.14)' : (verdict === 'caution' ? 'rgba(245,158,11,0.14)' : 'rgba(34,197,94,0.14)');
+      const vIcon = verdict === 'critical' ? '🛑' : (verdict === 'caution' ? '⚠️' : '✅');
+      const score = typeof res.score === 'number' ? res.score : 100;
+      const engineLabel = res.engineRunning ? ('Motor encendido · ' + (res.rpm || 0) + ' RPM') : 'Switch ON · Motor apagado';
+      const timeLabel = formatCheckupTime(res.timestamp);
+
+      if (sub) {
+        sub.textContent = (isCached ? 'Último balance guardado (' + timeLabel + ') · ' : 'Lectura en vivo (' + timeLabel + ') · ') +
+          (res.deviceName || 'OBD-II') + (res.vin ? (' · VIN ' + res.vin) : '');
+      }
+
+      let html = '';
+
+      // 1. Verdict & Score Hero Card
+      html += '<div class="rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap" style="background:' + vBg + ';border:1px solid ' + vColor + ';">' +
+        '<div class="flex items-center gap-3.5 min-w-0">' +
+          '<div style="width:60px;height:60px;border-radius:18px;border:2px solid ' + vColor + ';display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;background:rgba(15,23,42,0.35);">' +
+            '<span class="font-sora text-xl font-bold tabular-nums" style="color:' + vColor + ';line-height:1;">' + score + '</span>' +
+            '<span class="text-[10px] opacity-75">/ 100</span>' +
+          '</div>' +
+          '<div class="min-w-0">' +
+            '<div class="font-sora text-sm font-bold" style="color:' + vColor + ';">' + vIcon + ' ' + escapeObdHtml(res.verdictTitle || 'BALANCE OBD-II') + '</div>' +
+            '<div class="text-xs text-[var(--ink)] mt-0.5">' + escapeObdHtml(res.verdictSubtitle || '') + '</div>' +
+            '<div class="text-[11px] text-[var(--mute)] mt-1">' + escapeObdHtml(engineLabel) + ' · OK: ' + (res.okCount || 0) + ' · Atención: ' + (res.warnCount || 0) + ' · Fallas: ' + (res.failCount || 0) + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+      // 2. Stored / Pending / Permanent DTC Block
+      const stored = Array.isArray(res.storedDtcs) ? res.storedDtcs : [];
+      const pending = Array.isArray(res.pendingDtcs) ? res.pendingDtcs : [];
+      const permanent = Array.isArray(res.permanentDtcs) ? res.permanentDtcs : [];
+      if (stored.length > 0 || pending.length > 0 || permanent.length > 0) {
+        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-2" style="border:1px solid rgba(245,158,11,0.4);">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-bold text-amber-400">Códigos de falla encontrados en ECU</span>' +
+            '<button type="button" onclick="clearObdDtcsFromModal()" class="pressable px-2.5 py-1 rounded-lg border border-[var(--line)] text-[11px] font-semibold text-amber-400">Borrar (Modo 04)</button>' +
+          '</div>';
+        stored.forEach(function (d) {
+          html += '<div class="text-xs"><b class="font-mono text-rose-400">' + escapeObdHtml(d.code) + ' (Activa):</b> ' + escapeObdHtml(d.desc) + '</div>';
+        });
+        pending.forEach(function (d) {
+          html += '<div class="text-xs"><b class="font-mono text-amber-400">' + escapeObdHtml(d.code) + ' (Pendiente):</b> ' + escapeObdHtml(d.desc) + '</div>';
+        });
+        permanent.forEach(function (d) {
+          html += '<div class="text-xs"><b class="font-mono text-cyan-300">' + escapeObdHtml(d.code) + ' (Permanente):</b> ' + escapeObdHtml(d.desc) + '</div>';
+        });
+        html += '</div>';
+      }
+
+      // 3. Categorized Diagnostic Checks Grid
+      const checks = Array.isArray(res.checks) ? res.checks : [];
+      const catMeta = [
+        { id: 'electrico', label: '⚡ Batería y Alternador' },
+        { id: 'motor', label: '🔧 Motor y Refrigeración' },
+        { id: 'mezcla', label: '⛽ Mezcla, Vacío y Combustible' },
+        { id: 'sensores', label: '🛰️ Monitores ECU y Sensores' }
+      ];
+      catMeta.forEach(function (cm) {
+        const list = checks.filter(function (c) { return c && c.category === cm.id; });
+        if (!list.length) return;
+        html += '<div class="flex flex-col gap-1.5">' +
+          '<div class="text-[11px] font-bold text-[var(--mute)] uppercase tracking-wider px-1">' + cm.label + '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">';
+        list.forEach(function (c) {
+          const st = c.status || 'ok';
+          const pillBg = st === 'fail' ? 'rgba(244,63,94,0.18)' : (st === 'warn' ? 'rgba(245,158,11,0.18)' : (st === 'na' ? 'rgba(148,163,184,0.14)' : 'rgba(34,197,94,0.16)'));
+          const pillCol = st === 'fail' ? '#fb7185' : (st === 'warn' ? '#fbbf24' : (st === 'na' ? '#94a3b8' : '#34d399'));
+          const pillTxt = st === 'fail' ? 'FALLA' : (st === 'warn' ? 'ATENCIÓN' : (st === 'na' ? 'N/D' : 'OK'));
+          html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-1">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<span class="text-xs font-semibold text-[var(--ink)] truncate">' + escapeObdHtml(c.name) + '</span>' +
+              '<span style="background:' + pillBg + ';color:' + pillCol + ';padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;flex-shrink:0;">' + pillTxt + '</span>' +
+            '</div>' +
+            '<div class="flex items-baseline justify-between gap-2">' +
+              '<span class="font-sora text-sm font-bold tabular-nums text-[var(--ink)]">' + escapeObdHtml(c.value) + '</span>' +
+              '<span class="text-[10px] text-[var(--mute)] tabular-nums">Ref: ' + escapeObdHtml(c.normalRange || '--') + '</span>' +
+            '</div>' +
+            '<div class="text-[11px] text-[var(--mute)] leading-snug">' + escapeObdHtml(c.detail || '') + '</div>' +
+          '</div>';
+        });
+        html += '</div></div>';
+      });
+
+      // 4. Readiness Monitors Compact Strip
+      const readiness = res.readiness;
+      if (readiness && readiness.supported && Array.isArray(readiness.items) && readiness.items.length > 0) {
+        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-2">' +
+          '<div class="text-[11px] font-bold text-[var(--mute)] uppercase tracking-wider">Monitores de Emisiones y Autodiagnóstico (' + (readiness.readyCount || 0) + '/' + (readiness.totalCount || 0) + ')</div>' +
+          '<div class="flex items-center gap-1.5 flex-wrap">';
+        readiness.items.forEach(function (m) {
+          const okM = !!m.ready;
+          html += '<span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background:' +
+            (okM ? 'rgba(34,197,94,0.14)' : 'rgba(245,158,11,0.14)') + ';color:' +
+            (okM ? '#34d399' : '#fbbf24') + ';">' + (okM ? '✓ ' : '⏳ ') + escapeObdHtml(m.name) + '</span>';
+        });
+        html += '</div></div>';
+      }
+
+      // 5. Actionable Recommendations Card
+      const recs = Array.isArray(res.recommendations) ? res.recommendations : [];
+      if (recs.length > 0) {
+        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-1.5">' +
+          '<div class="text-[11px] font-bold text-[var(--accent)] uppercase tracking-wider">Balance y Recomendaciones Pre-Viaje</div>';
+        recs.forEach(function (r) {
+          html += '<div class="text-xs text-[var(--ink)] leading-snug">• ' + escapeObdHtml(r) + '</div>';
+        });
+        html += '</div>';
+      }
+
+      body.innerHTML = html;
+    }
+
+    window.onObdHealthCheckupResult = function (res) {
+      _obdCheckupRunning = false;
+      const btn = document.getElementById('btn-obd-checkup-run');
+      if (btn) { btn.disabled = false; btn.textContent = 'Re-escanear'; }
+      if (typeof res === 'string') {
+        try { res = JSON.parse(res); } catch (e) { res = { ok: false, error: 'Respuesta inválida del escáner' }; }
+      }
+      if (res && res.ok) {
+        _lastObdCheckupReport = res;
+        safeSetStorage('joyos_last_obd_checkup_v1', res);
+        state.obdMilOn = !!res.milOn;
+        state.obdDtcCount = typeof res.dtcCount === 'number' ? res.dtcCount : 0;
+        if (typeof updateCockpitProTelemetryUI === 'function') updateCockpitProTelemetryUI();
+      }
+      renderObdHealthCheckupReport(res, false);
     };
 
     function updateTelemetryUI() {

@@ -7,6 +7,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +56,9 @@ class JoyAudioDspEngine(private val context: Context) {
         private set
 
     private var currentSpeedKmh: Int = 0
+    private var lastAppliedGainMb: Int = -1
+    private var lastAppliedLoudnessEnabled: Boolean? = null
+    private var lastGainApplyMs: Long = 0L
 
     init {
         loadPersistedState()
@@ -278,17 +282,19 @@ class JoyAudioDspEngine(private val context: Context) {
      * Gradually boosts pre-amp gain above 40 km/h to overcome cabin road noise.
      */
     fun onSpeedUpdated(speedKmh: Int) {
-        currentSpeedKmh = speedKmh.coerceAtLeast(0)
+        val next = speedKmh.coerceAtLeast(0)
+        if (kotlin.math.abs(next - currentSpeedKmh) < 5) return
+        currentSpeedKmh = next
         if (isSpeedVolActive) {
-            applyLoudnessGain()
+            applyLoudnessGain(fromSpeedTick = true)
         }
     }
 
     /**
-     * Calculates and applies master LoudnessEnhancer gain.
-     * Clean pre-amp: +3.5 dB base + subwoofer reinforcement + speed compensation.
+     * Calculates and applies master LoudnessEnhancer gain with hysteresis & throttle so
+     * global AudioFlinger output mix (session 0) is never reconfigured on every 1 km/h tick.
      */
-    private fun applyLoudnessGain() {
+    private fun applyLoudnessGain(fromSpeedTick: Boolean = false) {
         try {
             loudnessEnhancer?.let { le ->
                 val subGainMb = subwooferLevel * 20 // Up to +2.0 dB for low-end punch
@@ -298,8 +304,24 @@ class JoyAudioDspEngine(private val context: Context) {
                 val needsBoost = subGainMb > 0 || speedGainMb > 0
                 val baseGainMb = if (needsBoost) 250 else 0
                 val totalGainMb = (baseGainMb + subGainMb + speedGainMb).coerceIn(0, 1000)
-                le.setTargetGain(totalGainMb)
-                le.enabled = needsBoost && totalGainMb > 0
+                val wantEnabled = needsBoost && totalGainMb > 0
+                val nowMs = SystemClock.elapsedRealtime()
+                if (fromSpeedTick) {
+                    if (wantEnabled == lastAppliedLoudnessEnabled &&
+                        (kotlin.math.abs(totalGainMb - lastAppliedGainMb) < 30 || (nowMs - lastGainApplyMs) < 1800L)
+                    ) {
+                        return
+                    }
+                }
+                if (totalGainMb != lastAppliedGainMb) {
+                    le.setTargetGain(totalGainMb)
+                    lastAppliedGainMb = totalGainMb
+                }
+                if (wantEnabled != lastAppliedLoudnessEnabled) {
+                    le.enabled = wantEnabled
+                    lastAppliedLoudnessEnabled = wantEnabled
+                }
+                lastGainApplyMs = nowMs
             }
         } catch (e: Throwable) {
             Log.w(TAG, "Failed to apply loudness gain: ${e.message}")

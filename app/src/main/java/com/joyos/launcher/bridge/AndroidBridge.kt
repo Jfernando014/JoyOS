@@ -105,6 +105,7 @@ class AndroidBridge(
     private val onGetObdSetupStatus: (() -> String)? = null,
     private val onScanObdDtcsAsync: (() -> Unit)? = null,
     private val onClearObdDtcsAsync: (() -> Unit)? = null,
+    private val onRunObdHealthCheckupAsync: (() -> Unit)? = null,
     private val onPairBluetoothDevice: ((String, String) -> Boolean)? = null,
     private val onResetBluetoothStack: (() -> String)? = null,
     private val onRecoverBtAudio: (() -> String)? = null,
@@ -706,6 +707,20 @@ class AndroidBridge(
     fun clearObdDtcsAsync(): Boolean {
         return try {
             onClearObdDtcsAsync?.invoke()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Runs a comprehensive Pre-Trip OBD2 Diagnostic Health Checkup asynchronously on the active ELM327 link
+     * and pushes the scored JSON balance report to `window.onObdHealthCheckupResult(report)`.
+     */
+    @JavascriptInterface
+    fun runObdHealthCheckupAsync(): Boolean {
+        return try {
+            onRunObdHealthCheckupAsync?.invoke()
             true
         } catch (_: Throwable) {
             false
@@ -2059,9 +2074,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.15"
+            pInfo.versionName ?: "1.1.16"
         } catch (_: Throwable) {
-            "1.1.15"
+            "1.1.16"
         }
     }
 
@@ -2756,6 +2771,11 @@ class AndroidBridge(
     @Volatile private var lastBtDurationSec: Int = 210
     @Volatile private var lastBtPositionSec: Int = -1
     @Volatile private var lastBtPlaying: Boolean = false
+    @Volatile private var lastBtPlayingUpdatedMs: Long = 0L
+
+    fun isBtMediaPlayingNow(): Boolean {
+        return lastBtPlaying && (SystemClock.elapsedRealtime() - lastBtPlayingUpdatedMs) < 120_000L
+    }
     @Volatile private var lastBtActionSource: String = ""
     @Volatile private var lastBtSourceApp: String = ""
     @Volatile private var lastBtCoverDataUri: String = ""
@@ -2912,6 +2932,7 @@ class AndroidBridge(
             }
             if (isPlaying != null) {
                 lastBtPlaying = isPlaying
+                lastBtPlayingUpdatedMs = nowElapsed
                 if (!isPlaying) btPositionStalled = false
             }
             if (sourceAction.isNotBlank()) lastBtActionSource = sourceAction

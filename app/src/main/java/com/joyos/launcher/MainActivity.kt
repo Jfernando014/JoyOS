@@ -270,6 +270,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             },
+            onRunObdHealthCheckupAsync = {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val res = try { obdManager.requestFullHealthCheckup() } catch (e: Throwable) {
+                        JSONObject().put("ok", false).put("error", e.message ?: "Error en chequeo pre-viaje")
+                    }
+                    runOnUiThread {
+                        try {
+                            if (::webView.isInitialized) {
+                                webView.evaluateJavascript("if (typeof window.onObdHealthCheckupResult === 'function') window.onObdHealthCheckupResult($res);", null)
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+            },
             onPairBluetoothDevice = { addr, pin -> pairClassicDeviceFromUi(addr, pin) },
             onResetBluetoothStack = { resetBluetoothStackFromUi() },
             onRecoverBtAudio = { recoverBtAudioRouteFromUi() },
@@ -1173,6 +1187,9 @@ class MainActivity : ComponentActivity() {
         return try {
             val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             if (am?.isMusicActive == true) return true
+            if (::bridge.isInitialized && bridge.isBtMediaPlayingNow()) return true
+            val activeCtrlState = try { selectPrimaryMediaController()?.playbackState?.state } catch (_: Throwable) { null }
+            if (activeCtrlState == PlaybackState.STATE_PLAYING || activeCtrlState == PlaybackState.STATE_BUFFERING) return true
             val a2dpSink = btProfileProxies[11]
             if (a2dpSink != null) {
                 val devs = try { a2dpSink.connectedDevices } catch (_: Throwable) { emptyList() }
@@ -2265,7 +2282,7 @@ class MainActivity : ComponentActivity() {
             val controls = ctrl.transportControls
             when (action) {
                 "play" -> {
-                    bridge.activateBtAudioSink()
+                    // AndroidBridge.sendMediaKeyEvent("play") already activates BT sink once; avoid double AudioFocus kick
                     controls.play()
                 }
                 "pause" -> controls.pause()
@@ -2619,7 +2636,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.15"
+                        userAgentString = "$baseUa JoyOS/1.1.16"
                     }
                 } catch (_: Throwable) {}
             }
