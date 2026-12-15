@@ -459,8 +459,11 @@ class ObdBleManager(
                 if (!isActive || !isRunning.get()) break
                 if (scanPaused.get() || System.currentTimeMillis() < pausedUntilMs) continue
 
-                // Avoid aggressive BLE scans on every cycle when a direct BLE target is saved
-                val shouldRunBleScan = !sessionRan && (!preferBleOnly || directBleMisses >= 2)
+                // Protect shared MT6625L 2.4 GHz radio during active A2DP audio:
+                // never run background BLE startScan bursts while music is playing if a direct BLE MAC is already saved
+                val audioBusyNow = isAudioStreaming()
+                val shouldRunBleScan = !sessionRan &&
+                    (!preferBleOnly || (!audioBusyNow && directBleMisses >= 3))
                 if (shouldRunBleScan) {
                     try {
                         sessionRan = runBleGattScanAndSession(adapter, savedMac)
@@ -490,10 +493,10 @@ class ObdBleManager(
                 }
 
                 if (!isActive || !isRunning.get()) break
-                // Relaxed A2DP-protective backoff so single-radio MT6625L never starves music streaming
+                // Long A2DP-protective backoff so an unplugged OBD2 never causes periodic 2-4s BT audio silence gaps
                 val audioBusy = isAudioStreaming()
-                val baseBackoff = if (audioBusy) 15_000L else 10_000L
-                val maxBackoff = if (audioBusy) 45_000L else 30_000L
+                val baseBackoff = if (audioBusy) 30_000L else 12_000L
+                val maxBackoff = if (audioBusy) 90_000L else 36_000L
                 if (sessionRan) {
                     scanBackoffMs = baseBackoff
                 } else {
@@ -745,7 +748,7 @@ class ObdBleManager(
             .build()
 
         scanner.startScan(null, settings, callback)
-        withTimeoutOrNull(if (audioBusy) 2800 else 3800) { instantPick.await() }
+        withTimeoutOrNull(if (audioBusy) 1800 else 3400) { instantPick.await() }
         try { scanner.stopScan(callback) } catch (_: Throwable) {}
 
         val ranked = candidates.values.sortedByDescending { it.score }
@@ -973,8 +976,8 @@ class ObdBleManager(
         }
         val res = withTimeoutOrNull(1300) { deferred.await() } ?: ""
         pendingGattCmd = null
-        // Give shared MT6625L radio extra breather when A2DP music is streaming so audio never stutters
-        delay(if (isAudioStreaming()) 55L else 30L)
+        // Give shared MT6625L radio generous breather while A2DP music plays so audio packets never drop
+        delay(if (isAudioStreaming()) 85L else 30L)
         return res
     }
 
@@ -1248,8 +1251,8 @@ class ObdBleManager(
                 }
             }
 
-            // Faster recovery if BLE/SPP freezes (~4-5s of consecutive failed ECU reads)
-            if (emptyCycles >= 8 && parseVoltage(sendCmd("ATRV")) < 0) {
+            // Tolerate brief ECU pauses without tearing down BLE GATT mid-song (avoids 3-6s reconnect paging)
+            if (emptyCycles >= 14 && parseVoltage(sendCmd("ATRV")) < 0) {
                 break
             }
 
@@ -1277,7 +1280,7 @@ class ObdBleManager(
             )
             tick++
             if (audioBusy) {
-                delay(640)
+                delay(780)
             } else {
                 delay(340)
             }

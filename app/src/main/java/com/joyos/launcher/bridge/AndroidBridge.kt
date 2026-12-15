@@ -2756,6 +2756,11 @@ class AndroidBridge(
     @Volatile private var lastBtDurationSec: Int = 210
     @Volatile private var lastBtPositionSec: Int = -1
     @Volatile private var lastBtPlaying: Boolean = false
+    @Volatile private var lastBtPlayingUpdatedMs: Long = 0L
+
+    fun isBtMediaPlayingNow(): Boolean {
+        return lastBtPlaying && (SystemClock.elapsedRealtime() - lastBtPlayingUpdatedMs) < 120_000L
+    }
     @Volatile private var lastBtActionSource: String = ""
     @Volatile private var lastBtSourceApp: String = ""
     @Volatile private var lastBtCoverDataUri: String = ""
@@ -2912,6 +2917,7 @@ class AndroidBridge(
             }
             if (isPlaying != null) {
                 lastBtPlaying = isPlaying
+                lastBtPlayingUpdatedMs = nowElapsed
                 if (!isPlaying) btPositionStalled = false
             }
             if (sourceAction.isNotBlank()) lastBtActionSource = sourceAction
