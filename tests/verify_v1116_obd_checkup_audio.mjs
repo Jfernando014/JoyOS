@@ -13,11 +13,14 @@ const dspKt = fs.readFileSync('app/src/main/java/com/joyos/launcher/services/Joy
 
 // 1. Version & byte-identical HTML sync
 assert.equal(html, assetHtml, 'joy_os_v1_production.html and index.html must be byte-identical');
-assert.ok(gradle.includes('versionCode = 29') && gradle.includes('versionName = "1.1.16"'), 'Gradle must be v1.1.16 (code 29)');
-assert.ok(html.includes('JOYOS_PROD_VER=1.1.16') && html.includes("const JOYOS_VERSION = '1.1.16';"), 'HTML must be v1.1.16');
-assert.ok(otaKt.includes('JoyOS-Automotive-Launcher/1.1.16'), 'OtaUpdateManager UA must be 1.1.16');
-assert.ok(mainKt.includes('JoyOS/1.1.16'), 'MainActivity UA must be 1.1.16');
-assert.ok(bridgeKt.includes('?: "1.1.16"'), 'AndroidBridge fallback version must be 1.1.16');
+const vcMatch = gradle.match(/versionCode\s*=\s*(\d+)/);
+const vnMatch = gradle.match(/versionName\s*=\s*"([^"]+)"/);
+assert.ok(vcMatch && Number(vcMatch[1]) >= 29, 'Gradle versionCode must be >= 29');
+const ver = vnMatch ? vnMatch[1] : '';
+assert.ok(ver && html.includes(`JOYOS_PROD_VER=${ver}`) && html.includes(`const JOYOS_VERSION = '${ver}';`), 'HTML version must match Gradle');
+assert.ok(otaKt.includes(`JoyOS-Automotive-Launcher/${ver}`), 'OtaUpdateManager UA must match Gradle');
+assert.ok(mainKt.includes(`JoyOS/${ver}`), 'MainActivity UA must match Gradle');
+assert.ok(bridgeKt.includes(`?: "${ver}"`), 'AndroidBridge fallback version must match Gradle');
 
 // 2. Audio silence dropout fixes (BT playback detection, MT6625L BLE coexistence, DSP hysteresis)
 assert.ok(bridgeKt.includes('fun isBtMediaPlayingNow(): Boolean'),

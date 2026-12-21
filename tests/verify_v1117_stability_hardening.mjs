@@ -4,14 +4,24 @@ import assert from 'node:assert/strict';
 
 const html = fs.readFileSync('joy_os_v1_production.html', 'utf8');
 const assetHtml = fs.readFileSync('app/src/main/assets/www/index.html', 'utf8');
+const gradle = fs.readFileSync('app/build.gradle.kts', 'utf8');
+const otaKt = fs.readFileSync('app/src/main/java/com/joyos/launcher/services/OtaUpdateManager.kt', 'utf8');
 const mainKt = fs.readFileSync('app/src/main/java/com/joyos/launcher/MainActivity.kt', 'utf8');
 const bridgeKt = fs.readFileSync('app/src/main/java/com/joyos/launcher/bridge/AndroidBridge.kt', 'utf8');
 const optKt = fs.readFileSync('app/src/main/java/com/joyos/launcher/services/JoyHardwareOptimizer.kt', 'utf8');
 const batScript = fs.readFileSync('scripts/optimize_joy_tablet.bat', 'utf8');
 const shScript = fs.readFileSync('scripts/optimize_joy_tablet.sh', 'utf8');
 
-// 0. Byte-identical HTML mirror
+// 0. Byte-identical HTML mirror & 6-file version sync (>= v1.1.17 / code 30)
 assert.equal(html, assetHtml, 'joy_os_v1_production.html and assets/www/index.html must be byte-identical');
+const vcMatch = gradle.match(/versionCode\s*=\s*(\d+)/);
+const vnMatch = gradle.match(/versionName\s*=\s*"([^"]+)"/);
+assert.ok(vcMatch && Number(vcMatch[1]) >= 30, 'Gradle versionCode must be >= 30');
+const ver = vnMatch ? vnMatch[1] : '';
+assert.ok(ver && html.includes(`JOYOS_PROD_VER=${ver}`) && html.includes(`const JOYOS_VERSION = '${ver}';`), 'HTML version must match Gradle');
+assert.ok(otaKt.includes(`JoyOS-Automotive-Launcher/${ver}`), 'OtaUpdateManager UA must match Gradle');
+assert.ok(mainKt.includes(`JoyOS/${ver}`), 'MainActivity UA must match Gradle');
+assert.ok(bridgeKt.includes(`?: "${ver}"`), 'AndroidBridge fallback version must match Gradle');
 
 // 1. Pillar 1: OEM / BT / Radio / ZLink / Nav / Music whitelist in RAM optimizer
 assert.ok(optKt.includes('fun isProtectedProcess('), 'JoyHardwareOptimizer must expose isProtectedProcess()');
