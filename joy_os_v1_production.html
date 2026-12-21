@@ -16494,13 +16494,15 @@
           { t: 'info', l: 'Versión de Android', v: '8.1.0 (API 27 / Oreo)' },
           { t: 'info', l: 'Memoria RAM (Uso / Total)', v: 'Calculando...' },
           { t: 'info', l: 'Almacenamiento Interno', v: 'Calculando...' },
+          { t: 'info', l: 'Caché de mapas offline', v: 'Calculando...' },
           { t: 'info', l: 'Plataforma del sistema', v: 'MediaTek AC8227L' },
           { t: 'info', l: 'Protocolo CAN / Telemetría', v: 'OBD2 BLE/SPP + USB TPMS + GPS' },
           { t: 'info', l: 'Número de versión del sistema', v: 'WJ_2024.03.12.09_2234' },
           { t: 'info', l: 'Versión mcu', v: 'CVD1810-WJ_23.11.27_339 (cm69)' },
           { t: 'info', l: 'Resolution info', v: '1280*720_YT090IBNK12018-A12' },
           { h: 'Mantenimiento del Sistema' },
-          { t: 'act', l: 'Liberar RAM', b: 'Liberar' },
+          { t: 'act', l: 'Liberar RAM', b: 'Liberar', d: 'Libera apps secundarias protegiendo servicios OEM (BT, Radio FM, CAN y navegación)' },
+          { t: 'act', l: 'Limpiar caché de mapas', b: 'Limpiar', d: 'Libera tiles offline guardados (tope automático 150 MB LRU)' },
           { t: 'act', l: 'Limpiar caché de JoyOS', b: 'Limpiar', d: 'Limpia caché temporal de WebView y mapas (conserva tus ajustes)' },
           { t: 'act', l: 'Reiniciar sistema', b: 'Reiniciar', cls: 'danger' }
         ]
@@ -16520,6 +16522,19 @@
         item.v = val;
         if (desc !== undefined) item.d = desc;
       }
+    }
+
+    function refreshMapTileCacheReadout() {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getMapTileCacheStats !== 'function') return;
+      try {
+        const mc = JSON.parse(window.AndroidBridge.getMapTileCacheStats() || '{}');
+        if (mc && mc.ok) {
+          const mbVal = typeof mc.mb === 'number' ? mc.mb.toFixed(1).replace('.', ',') : '0,0';
+          const maxMb = typeof mc.maxMb === 'number' ? mc.maxMb : 150;
+          const tiles = typeof mc.tileCount === 'number' ? mc.tileCount : 0;
+          setAjCatInfo('info_hw', 'Caché de mapas offline', `${mbVal} MB / ${maxMb} MB (${tiles} tiles)`);
+        }
+      } catch (e) { }
     }
 
     function applyNativeHardwareJsonToInfo(data) {
@@ -17428,6 +17443,24 @@
             factoryResetJoyOsPrefs();
             return;
           }
+          if (x.l === 'Limpiar caché de mapas') {
+            b.textContent = 'Limpiando...';
+            if (window.AndroidBridge && typeof window.AndroidBridge.clearMapTileCache === 'function') {
+              try {
+                const res = JSON.parse(window.AndroidBridge.clearMapTileCache() || '{}');
+                const freedMb = typeof res.freedMb === 'number' ? res.freedMb : 0;
+                const freedKb = typeof res.freedKb === 'number' ? res.freedKb : 0;
+                const freedLabel = freedMb >= 1 ? (freedMb.toFixed(1).replace('.', ',') + ' MB') : (freedKb + ' KB');
+                showJoyToast('Caché de mapas liberado', res.ok ? `Se liberaron ${freedLabel} de tiles offline` : 'Limpieza completada', 'ok');
+                refreshMapTileCacheReadout();
+                if (state.settingsSubView === 'more' && !_ajRangeDragging) patchMoreSettingsValuesInPlace();
+              } catch (e) { }
+            } else {
+              showJoyToast('Caché de mapas limpio', 'Tiles temporales liberados (ajustes intactos)', 'ok');
+            }
+            setTimeout(() => { if (b) b.textContent = x.b; }, 1400);
+            return;
+          }
           if (x.l === 'Limpiar caché de JoyOS') {
             b.textContent = 'Limpiando...';
             if (window.AndroidBridge && typeof window.AndroidBridge.clearAppCache === 'function') {
@@ -17435,6 +17468,8 @@
                 const res = JSON.parse(window.AndroidBridge.clearAppCache() || '{}');
                 const kb = res.freedKb !== undefined ? res.freedKb : (res.clearedKb || 0);
                 showJoyToast('Caché liberado', res.ok ? `Se liberaron ${kb} KB de caché temporal` : 'Limpieza completada', 'ok');
+                refreshMapTileCacheReadout();
+                if (state.settingsSubView === 'more' && !_ajRangeDragging) patchMoreSettingsValuesInPlace();
               } catch (e) { }
             } else {
               showJoyToast('Caché limpiado', 'Archivos temporales liberados (ajustes intactos)', 'ok');
@@ -17838,10 +17873,17 @@
         }, 3200);
       }
 
+      if (typeof refreshMapTileCacheReadout === 'function') {
+        refreshMapTileCacheReadout();
+      }
+
       if (typeof enqueueNotification === 'function') {
+        const cacheExtra = (!report.isPreview && typeof report.cacheFreedKb === 'number' && report.cacheFreedKb > 0)
+          ? (' · Caché podado: ' + report.cacheFreedKb + ' KB')
+          : '';
         const tagMsg = report.isPreview
           ? report.summary
-          : (`${report.summary || 'Sistema optimizado'} · RAM liberada: ${report.ramFreedMb} MB`);
+          : (`${report.summary || 'Sistema optimizado'} · RAM liberada: ${report.ramFreedMb} MB${cacheExtra}`);
         enqueueNotification({
           type: 'info',
           dotClass: isRootMode ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399] shrink-0 animate-pulse' : 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#22d3ee] shrink-0',
@@ -23573,6 +23615,7 @@
               if (hwStItem) hwStItem.v = `${stInfo.freeGb} GB libres de ${stInfo.totalGb} GB (${stInfo.usedPercent}% usado)`;
             }
           }
+          refreshMapTileCacheReadout();
         } catch (e) { }
         if (inSettings) {
           updateMoreSystemReadouts(false);
