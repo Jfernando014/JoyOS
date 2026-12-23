@@ -7557,6 +7557,106 @@
     html.perf-lite .shadow-xl {
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
     }
+
+    /* Non-blocking Mini Floating HUD for SWC / hardware volume & media keys */
+    .joy-hw-hud {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 95;
+      pointer-events: none;
+      opacity: 0;
+      display: flex;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    html:not(.dark) .joy-hw-hud {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .joy-hw-hud.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .joy-hw-hud-ico {
+      margin-right: 8px;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .joy-hw-hud-bar {
+      width: 96px;
+      height: 6px;
+      margin-left: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      overflow: hidden;
+    }
+
+    .joy-hw-hud-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 90ms linear;
+    }
+
+    /* Trip Log Modal */
+    .trip-log-card {
+      width: 680px;
+      max-width: 92vw;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .trip-log-summary {
+      display: flex;
+      justify-content: space-between;
+      margin: 8px 0 10px 0;
+    }
+
+    .trip-log-stat {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid var(--line);
+      margin-right: 8px;
+    }
+
+    .trip-log-stat:last-child {
+      margin-right: 0;
+    }
+
+    .trip-log-list {
+      overflow-y: auto;
+      max-height: 250px;
+      margin-bottom: 10px;
+      padding-right: 4px;
+    }
+
+    .trip-log-row {
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(148, 163, 184, 0.07);
+      margin-bottom: 7px;
+    }
   </style>
 </head>
 
@@ -8795,7 +8895,10 @@
                   class="hidden ethereal-card rounded-2xl p-3.5 flex-col gap-2 text-xs tabular-nums">
                   <div class="flex items-center justify-between">
                     <span id="ck-fs-right-title" class="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">Energía y Desempeño</span>
-                    <button type="button" onclick="resetJoyPerfTimer(event)" class="pressable text-[10px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded bg-current/10">Reset</button>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="openTripHistoryModal(event)" class="pressable text-[10px] font-semibold text-[var(--accent)] px-1.5 py-0.5 rounded bg-current/10">Viajes</button>
+                      <button type="button" onclick="resetJoyPerfTimer(event)" class="pressable text-[10px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded bg-current/10">Reset</button>
+                    </div>
                   </div>
                   <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
                     <span id="ck-fs-r2-lbl" class="text-[var(--mute)]">Batería</span>
@@ -11104,6 +11207,41 @@
       </main>
 
       <!-- ================================================================= -->
+      <!-- 2A-HUD. MINI HUD FLOTANTE PARA BOTONES FISICOS / TIMON (SWC)      -->
+      <!-- ================================================================= -->
+      <div id="joy-hw-hud" class="joy-hw-hud" aria-live="polite">
+        <span id="joy-hw-hud-ico" class="joy-hw-hud-ico">🔊</span>
+        <span id="joy-hw-hud-label">Volumen</span>
+        <div id="joy-hw-hud-bar" class="joy-hw-hud-bar hidden">
+          <div id="joy-hw-hud-fill" class="joy-hw-hud-fill"></div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 2A-TRIP. MODAL DE HISTORIAL DE VIAJES (TRIP LOG + COSTO COP)      -->
+      <!-- ================================================================= -->
+      <div id="trip-history-overlay" class="joy-sys-backdrop hidden"
+        onclick="if(event.target===this) closeTripHistoryModal()">
+        <div class="joy-sys-card trip-log-card" role="dialog" aria-modal="true" aria-labelledby="trip-log-title">
+          <div class="flex items-center justify-between">
+            <div>
+              <div id="trip-log-title" class="joy-sys-title">Historial de Viajes · Chevrolet Joy</div>
+              <div id="trip-log-sub" class="text-xs text-[var(--mute)]">Registro automático offline (máx. 60 trayectos)</div>
+            </div>
+            <button type="button" class="joy-sys-btn" onclick="closeTripHistoryModal()">Cerrar</button>
+          </div>
+          <div id="trip-log-summary" class="trip-log-summary"></div>
+          <div id="trip-log-active-box" class="text-xs text-[var(--mute)] mb-2"></div>
+          <div id="trip-log-list" class="trip-log-list"></div>
+          <div class="joy-sys-actions">
+            <button type="button" class="joy-sys-btn" onclick="saveCurrentTripManually()">Guardar viaje actual</button>
+            <button type="button" class="joy-sys-btn danger" onclick="clearTripHistoryConfirm()">Limpiar historial</button>
+            <button type="button" class="joy-sys-btn primary" onclick="closeTripHistoryModal()">Listo</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
       <!-- 2A. DIALOGOS DEL SISTEMA Y TECLADO PIN TACTIL (MODO VALET / OTA)  -->
       <!-- ================================================================= -->
       <div id="joy-sys-dialog" class="joy-sys-backdrop hidden"
@@ -12067,6 +12205,7 @@
       pressureUnit: 'psi',   // 'psi' | 'bar'
       lowPsiAlert: 26,
       hotTempAlert: 105,
+      fuelPriceCopGal: 16000,
       speedLimitAlert: 100,  // Stored canonically in km/h
       speedAlertEnabled: true,
       voltageGuardEnabled: true,
@@ -12417,6 +12556,7 @@
           pressureUnit: state.pressureUnit,
           lowPsiAlert: state.lowPsiAlert,
           hotTempAlert: state.hotTempAlert,
+          fuelPriceCopGal: state.fuelPriceCopGal,
           speedLimitAlert: state.speedLimitAlert,
           speedAlertEnabled: state.speedAlertEnabled,
           voltageGuardEnabled: state.voltageGuardEnabled,
@@ -12495,6 +12635,7 @@
       setAjItemVal('veh', 'Temperatura del motor sobre', state.hotTempAlert);
       setAjItemVal('veh', 'Activar alerta de velocidad', !!state.speedAlertEnabled);
       setAjItemVal('veh', 'Aviso de velocidad', state.speedLimitAlert);
+      setAjItemVal('veh', 'Precio gasolina (COP / gal)', state.fuelPriceCopGal || 16000);
       setAjItemVal('veh', 'Guardián de alternador y batería', !!state.voltageGuardEnabled);
       setAjItemVal('veh', 'Timbre sonoro en alertas críticas', !!state.alertChimeEnabled);
 
@@ -12531,6 +12672,7 @@
           if (p.pressureUnit === 'psi' || p.pressureUnit === 'bar') state.pressureUnit = p.pressureUnit;
           if (typeof p.lowPsiAlert === 'number') state.lowPsiAlert = p.lowPsiAlert;
           if (typeof p.hotTempAlert === 'number') state.hotTempAlert = p.hotTempAlert;
+          if (typeof p.fuelPriceCopGal === 'number' && p.fuelPriceCopGal >= 5000 && p.fuelPriceCopGal <= 50000) state.fuelPriceCopGal = Math.round(p.fuelPriceCopGal);
           if (typeof p.speedLimitAlert === 'number') state.speedLimitAlert = p.speedLimitAlert;
           if (typeof p.speedAlertEnabled === 'boolean') state.speedAlertEnabled = p.speedAlertEnabled;
           if (typeof p.voltageGuardEnabled === 'boolean') state.voltageGuardEnabled = p.voltageGuardEnabled;
@@ -12752,7 +12894,8 @@
       'joyos_v8_r5_vehicle',
       'joyos_v8_dsp_state',
       'joyos_v8_radio_presets',
-      'joyos_nav_state_v1'
+      'joyos_nav_state_v1',
+      'joyos_v1_trip_history'
     ];
 
     function buildJoyOsBackupBundle() {
@@ -12798,6 +12941,7 @@
         pSaved.forEach(item => profiles.push(item));
       }
       loadMoreSettingsPrefs();
+      if (typeof loadTripHistory === 'function') loadTripHistory();
       renderMoreSettings();
       renderProfilesUI();
       renderAll();
@@ -12908,6 +13052,7 @@
           state.pressureUnit = 'psi';
           state.lowPsiAlert = 26;
           state.hotTempAlert = 105;
+          state.fuelPriceCopGal = 16000;
           state.speedLimitAlert = 100;
           state.speedAlertEnabled = true;
           state.voltageGuardEnabled = true;
@@ -16516,7 +16661,9 @@
           { t: 'act', l: 'Chequeo OBD2 Pre-Viaje (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
           { t: 'info', l: 'Sensores de llantas', v: 'Sin receptor TPMS' },
           { t: 'info', l: 'Trip actual (Odómetro parcial)', v: '0,0 km' },
-          { t: 'act', l: 'Reiniciar Trip parcial', b: 'Reiniciar', d: 'Pone en cero el recorrido parcial del viaje actual' },
+          { t: 'act', l: 'Historial de viajes (Trip Log)', b: 'Ver', d: 'Registro automático offline de trayectos, vel. máx, temp. motor y costo COP' },
+          { t: 'rng', l: 'Precio gasolina (COP / gal)', min: 10000, max: 25000, step: 200, v: 16000, u: ' COP', d: 'Tarifa de combustible para estimar el costo de cada trayecto' },
+          { t: 'act', l: 'Reiniciar Trip parcial', b: 'Reiniciar', d: 'Guarda el viaje si supera 0,5 km y pone en cero el recorrido parcial' },
           { t: 'act', l: 'Vincular escáner OBD2', b: 'Vincular' },
           { t: 'act', l: 'Reconectar escáner OBD2 y TPMS USB', b: 'Reconectar' },
           { t: 'act', l: 'Documentos R5 y Pico y Placa', b: 'Ver', d: 'Acceso rápido a SOAT, Tecnomecánica y placa' }
@@ -16985,6 +17132,16 @@
           toCanonical: (dispVal) => Math.min(x.max, Math.max(x.min, Math.round(dispVal)))
         };
       }
+      if (x.l === 'Precio gasolina (COP / gal)') {
+        const canonical = Math.min(x.max, Math.max(x.min, Math.round(Number(x.v) || 16000)));
+        return {
+          min: x.min,
+          max: x.max,
+          val: canonical,
+          label: '$' + String(canonical).replace(/\B(?=(\d{3})+(?!\d))/g, '.'),
+          toCanonical: (dispVal) => Math.min(x.max, Math.max(x.min, Math.round(Number(dispVal) || 16000)))
+        };
+      }
       return {
         min: x.min,
         max: x.max,
@@ -16999,7 +17156,8 @@
       if (x.t === 'tog') return `<button class="aj-sw" role="switch" aria-checked="${x.v}" aria-label="${x.l}" data-a="t"></button>`;
       if (x.t === 'rng') {
         const rm = getAjRangeMeta(x);
-        return `<div class="aj-rg"><input type="range" min="${rm.min}" max="${rm.max}" value="${rm.val}" aria-label="${x.l}" data-a="r"><span class="aj-v">${rm.label}</span></div>`;
+        const stepAttr = x.step ? ` step="${x.step}"` : '';
+        return `<div class="aj-rg"><input type="range" min="${rm.min}" max="${rm.max}"${stepAttr} value="${rm.val}" aria-label="${x.l}" data-a="r"><span class="aj-v">${rm.label}</span></div>`;
       }
       if (x.t === 'info') {
         const txt = String(x.v || '');
@@ -17503,6 +17661,7 @@
               msg: '¿Poner en cero el odómetro parcial del viaje actual?',
               confirmLabel: 'Reiniciar',
               onConfirm: () => {
+                if (typeof finalizeActiveTrip === 'function') finalizeActiveTrip('manual_reset', Date.now());
                 state.tripKm = 0;
                 if (window.AndroidBridge && typeof window.AndroidBridge.resetTripOdometer === 'function') {
                   try { window.AndroidBridge.resetTripOdometer(); } catch (e) { }
@@ -17513,6 +17672,10 @@
                 showJoyToast('Trip reiniciado', 'Odómetro parcial en 0,0', 'ok');
               }
             });
+            return;
+          }
+          if (x.l === 'Historial de viajes (Trip Log)') {
+            openTripHistoryModal();
             return;
           }
           if (x.l.includes('Documentos R5')) {
@@ -17655,13 +17818,18 @@
             renderAll();
           } else if (x.l === 'Aviso de velocidad') {
             state.speedLimitAlert = canonical;
+          } else if (x.l === 'Precio gasolina (COP / gal)') {
+            state.fuelPriceCopGal = canonical;
           }
           saveMoreSettingsPrefs();
         }
       });
 
-      updateMoreSystemReadouts();
-      renderMoreSettings();
+      // Cold-boot optimization: defer heavy Settings DOM build until Settings -> Más Ajustes is actually opened
+      if (state.tab === 'settings' && state.settingsSubView === 'more') {
+        updateMoreSystemReadouts();
+        renderMoreSettings();
+      }
     }
 
     /* ======================================================================= */
@@ -21302,6 +21470,31 @@
       });
     }
 
+    let _joyHwHudTimer = null;
+    function showHardwareMiniHud(icon, label, pct) {
+      const hud = document.getElementById('joy-hw-hud');
+      const icoEl = document.getElementById('joy-hw-hud-ico');
+      const lblEl = document.getElementById('joy-hw-hud-label');
+      const barEl = document.getElementById('joy-hw-hud-bar');
+      const fillEl = document.getElementById('joy-hw-hud-fill');
+      if (!hud || !lblEl) return;
+      if (icoEl) icoEl.textContent = icon || '🔊';
+      lblEl.textContent = label || '';
+      if (barEl && fillEl) {
+        if (typeof pct === 'number' && !isNaN(pct)) {
+          barEl.classList.remove('hidden');
+          fillEl.style.width = Math.max(0, Math.min(100, Math.round(pct))) + '%';
+        } else {
+          barEl.classList.add('hidden');
+        }
+      }
+      hud.classList.add('show');
+      if (_joyHwHudTimer) clearTimeout(_joyHwHudTimer);
+      _joyHwHudTimer = setTimeout(function () {
+        hud.classList.remove('show');
+      }, 2100);
+    }
+
     window.onHardwareVolumeChanged = function (hwVol) {
       if (typeof hwVol !== 'number' || isNaN(hwVol)) return;
       const clamped = Math.max(0, Math.min(30, Math.round(hwVol)));
@@ -21310,12 +21503,301 @@
       state.muted = clamped === 0;
       if (clamped > 0) state.prevVolBeforeMute = clamped;
       renderAll();
+      showHardwareMiniHud(state.muted ? '🔇' : '🔊', state.muted ? 'Silenciado' : ('Volumen ' + state.vol + ' / 30'), (state.vol / 30) * 100);
       enqueueNotification({
         type: 'volume',
         vol: state.vol,
         title: state.muted ? 'Silenciado' : 'Volumen'
       });
     };
+
+    window.onHardwareKeyEvent = function (ev) {
+      if (!ev || typeof ev !== 'object') return;
+      if (ev.type === 'volume') {
+        if (typeof ev.vol === 'number' && !isNaN(ev.vol)) {
+          const clamped = Math.max(0, Math.min(30, Math.round(ev.vol)));
+          state.vol = clamped;
+          state.muted = !!ev.muted || clamped === 0;
+          if (clamped > 0) state.prevVolBeforeMute = clamped;
+          renderAll();
+        }
+        const label = state.muted ? 'Silenciado' : ('Volumen ' + state.vol + ' / 30');
+        showHardwareMiniHud(state.muted ? '🔇' : '🔊', label, (state.vol / 30) * 100);
+        return;
+      }
+      if (ev.type === 'media') {
+        const act = String(ev.action || '');
+        const localAudioActive = (typeof joyAudio !== 'undefined' && joyAudio && joyAudio.src && state.audioMode !== 'radio' && !(songs[state.songIdx] && songs[state.songIdx].isLiveBt));
+        if (act === 'next') {
+          showHardwareMiniHud('⏭', 'Siguiente pista');
+          if (localAudioActive && typeof changeSong === 'function') changeSong(1);
+        } else if (act === 'prev') {
+          showHardwareMiniHud('⏮', 'Pista anterior');
+          if (localAudioActive && typeof changeSong === 'function') changeSong(-1);
+        } else if (act === 'play' || act === 'pause' || act === 'play_pause') {
+          showHardwareMiniHud(act === 'pause' ? '⏸' : '⏯', act === 'pause' ? 'Pausa' : (act === 'play' ? 'Reproducir' : 'Play / Pausa'));
+          if (localAudioActive && typeof togglePlay === 'function') togglePlay();
+        }
+      }
+    };
+
+    // --- AUTOMATIC OFFLINE TRIP LOG + FUEL COST (COP) ---
+    const TRIP_HISTORY_STORAGE_KEY = 'joyos_v1_trip_history';
+    const MAX_TRIP_HISTORY = 60;
+    const DEFAULT_JOY_KM_PER_L = 13.0;
+    const LITERS_PER_GALLON = 3.78541;
+    let tripHistoryList = [];
+    window._activeTrip = null;
+
+    function formatCopCurrency(amount) {
+      const n = Math.max(0, Math.round(Number(amount) || 0));
+      return '$' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' COP';
+    }
+
+    function formatTripDuration(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return h + 'h ' + m + 'm';
+      return Math.max(1, m) + ' min';
+    }
+
+    function loadTripHistory() {
+      try {
+        const saved = safeGetStorage(TRIP_HISTORY_STORAGE_KEY);
+        if (Array.isArray(saved)) {
+          tripHistoryList = saved.slice(0, MAX_TRIP_HISTORY);
+        } else {
+          tripHistoryList = [];
+        }
+      } catch (e) {
+        tripHistoryList = [];
+      }
+      return tripHistoryList;
+    }
+
+    function saveTripHistory() {
+      try {
+        safeSetStorage(TRIP_HISTORY_STORAGE_KEY, tripHistoryList.slice(0, MAX_TRIP_HISTORY));
+      } catch (e) { }
+    }
+
+    function getActiveDriverLabel() {
+      try {
+        if (typeof profiles !== 'undefined' && profiles[state.activeProfileIdx] && profiles[state.activeProfileIdx].name) {
+          return String(profiles[state.activeProfileIdx].name);
+        }
+      } catch (e) { }
+      return 'Conductor';
+    }
+
+    function trackActiveTripSample(nowTs) {
+      const ts = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const spd = typeof state.speed === 'number' && !isNaN(state.speed) ? Math.max(0, state.speed) : 0;
+      const tKm = typeof state.tripKm === 'number' && !isNaN(state.tripKm) ? Math.max(0, state.tripKm) : 0;
+      const rpm = typeof state.rpm === 'number' && !isNaN(state.rpm) ? state.rpm : 0;
+      const tempC = (state.obdConnected && typeof state.obdTemp === 'number' && state.obdTemp > -40) ? state.obdTemp : null;
+      const volt = (typeof state.voltage === 'number' && state.voltage > 5) ? state.voltage : null;
+      const cons = (state.obdConnected && typeof state.fuelCons === 'number' && state.fuelCons >= 4 && state.fuelCons <= 35) ? state.fuelCons : null;
+
+      let cur = window._activeTrip;
+      if (!cur) {
+        if (spd > 5 || tKm >= 0.1) {
+          cur = {
+            startedAt: ts,
+            lastSampleTs: ts,
+            lastMovedAt: ts,
+            parkedSinceMs: 0,
+            lastTripKm: tKm,
+            distanceKm: 0,
+            maxSpeedKmh: spd,
+            speedSum: spd > 0 ? spd : 0,
+            speedSamples: spd > 0 ? 1 : 0,
+            maxCoolantC: tempC !== null ? tempC : -99,
+            minVolt: volt !== null ? volt : 99,
+            maxVolt: volt !== null ? volt : 0,
+            consSum: cons !== null ? cons : 0,
+            consSamples: cons !== null ? 1 : 0,
+            driver: getActiveDriverLabel()
+          };
+          window._activeTrip = cur;
+        }
+        return cur;
+      }
+
+      const dtSec = Math.max(0, Math.min(30, (ts - (cur.lastSampleTs || ts)) / 1000));
+      cur.lastSampleTs = ts;
+
+      const deltaTrip = tKm - (cur.lastTripKm || 0);
+      if (deltaTrip > 0 && deltaTrip < 25) {
+        cur.distanceKm += deltaTrip;
+      } else if (spd > 2 && dtSec > 0) {
+        cur.distanceKm += (spd * dtSec) / 3600;
+      }
+      cur.lastTripKm = tKm;
+
+      if (spd > cur.maxSpeedKmh) cur.maxSpeedKmh = Math.round(spd);
+      if (spd > 2) {
+        cur.speedSum += spd;
+        cur.speedSamples++;
+        cur.lastMovedAt = ts;
+        cur.parkedSinceMs = 0;
+      } else {
+        if (!cur.parkedSinceMs) cur.parkedSinceMs = ts;
+      }
+      if (tempC !== null && tempC > cur.maxCoolantC) cur.maxCoolantC = Math.round(tempC);
+      if (volt !== null) {
+        if (volt < cur.minVolt) cur.minVolt = Number(volt.toFixed(1));
+        if (volt > cur.maxVolt) cur.maxVolt = Number(volt.toFixed(1));
+      }
+      if (cons !== null) {
+        cur.consSum += cons;
+        cur.consSamples++;
+      }
+
+      if (cur.distanceKm >= 0.5 && cur.parkedSinceMs > 0) {
+        const parkedMs = ts - cur.parkedSinceMs;
+        const engineOffStop = state.obdConnected && rpm <= 100 && parkedMs >= 15000;
+        const longParkStop = parkedMs >= 180000;
+        if (engineOffStop || longParkStop) {
+          finalizeActiveTrip(engineOffStop ? 'engine_off' : 'parked_timeout', ts);
+        }
+      }
+      return window._activeTrip;
+    }
+
+    function finalizeActiveTrip(reason, nowTs) {
+      const cur = window._activeTrip;
+      if (!cur) return null;
+      const dist = Number((cur.distanceKm || 0).toFixed(2));
+      window._activeTrip = null;
+      if (dist < 0.5) return null;
+
+      const endTs = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const durSec = Math.max(30, Math.round((endTs - (cur.startedAt || endTs)) / 1000));
+      const avgSpeed = cur.speedSamples > 0 ? Math.round(cur.speedSum / cur.speedSamples) : Math.round((dist / (durSec / 3600)) || 0);
+      const avgCons = cur.consSamples > 0 ? Number((cur.consSum / cur.consSamples).toFixed(1)) : DEFAULT_JOY_KM_PER_L;
+      const liters = dist / Math.max(4, avgCons);
+      const fuelGal = Number((liters / LITERS_PER_GALLON).toFixed(2));
+      const priceGal = Number(state.fuelPriceCopGal) || 16000;
+      const estCostCop = Math.round(fuelGal * priceGal);
+
+      const entry = {
+        id: 'trip_' + endTs,
+        startedAt: cur.startedAt || endTs,
+        endedAt: endTs,
+        durationSec: durSec,
+        driver: cur.driver || getActiveDriverLabel(),
+        distanceKm: Number(dist.toFixed(1)),
+        maxSpeedKmh: Math.round(cur.maxSpeedKmh || 0),
+        avgSpeedKmh: avgSpeed,
+        maxCoolantC: cur.maxCoolantC > -50 ? cur.maxCoolantC : null,
+        minVolt: cur.minVolt < 50 ? cur.minVolt : null,
+        maxVolt: cur.maxVolt > 5 ? cur.maxVolt : null,
+        avgConsKmL: avgCons,
+        fuelGal: fuelGal,
+        estCostCop: estCostCop,
+        reason: reason || 'auto'
+      };
+      tripHistoryList.unshift(entry);
+      if (tripHistoryList.length > MAX_TRIP_HISTORY) {
+        tripHistoryList.length = MAX_TRIP_HISTORY;
+      }
+      saveTripHistory();
+      return entry;
+    }
+
+    function renderTripHistoryModal() {
+      const sumEl = document.getElementById('trip-log-summary');
+      const actEl = document.getElementById('trip-log-active-box');
+      const listEl = document.getElementById('trip-log-list');
+      if (!sumEl || !listEl) return;
+
+      let totalKm = 0;
+      let totalCop = 0;
+      let consSum = 0;
+      tripHistoryList.forEach(function (t) {
+        totalKm += Number(t.distanceKm) || 0;
+        totalCop += Number(t.estCostCop) || 0;
+        consSum += Number(t.avgConsKmL) || DEFAULT_JOY_KM_PER_L;
+      });
+      const avgConsAll = tripHistoryList.length > 0 ? (consSum / tripHistoryList.length).toFixed(1) : '--';
+      sumEl.innerHTML =
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Viajes</div><div class="text-sm font-bold">${tripHistoryList.length}</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Distancia total</div><div class="text-sm font-bold">${totalKm.toFixed(1).replace('.', ',')} km</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Costo estimado</div><div class="text-sm font-bold text-emerald-400">${formatCopCurrency(totalCop)}</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Consumo medio</div><div class="text-sm font-bold">${avgConsAll} km/L</div></div>`;
+
+      if (actEl) {
+        if (window._activeTrip && window._activeTrip.distanceKm > 0.05) {
+          actEl.textContent = 'Viaje en curso: ' + window._activeTrip.distanceKm.toFixed(1).replace('.', ',') + ' km · Vel. máx ' + Math.round(window._activeTrip.maxSpeedKmh || 0) + ' km/h (tarifa ' + formatCopCurrency(state.fuelPriceCopGal || 16000) + '/gal)';
+        } else {
+          actEl.textContent = 'Se registra automáticamente cada trayecto ≥ 0,5 km al estacionar o apagar motor (tarifa ' + formatCopCurrency(state.fuelPriceCopGal || 16000) + '/gal).';
+        }
+      }
+
+      if (tripHistoryList.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-[var(--mute)] text-center py-6">Aún no hay viajes guardados. Conduce al menos 0,5 km y al estacionar aparecerá aquí automáticamente.</div>';
+        return;
+      }
+
+      listEl.innerHTML = tripHistoryList.map(function (t) {
+        const dt = new Date(t.endedAt || t.startedAt || Date.now());
+        const dStr = dt.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' }) + ' ' +
+          String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
+        const tempStr = (typeof t.maxCoolantC === 'number') ? (' · Máx ' + t.maxCoolantC + '°C') : '';
+        const voltStr = (typeof t.minVolt === 'number' && typeof t.maxVolt === 'number') ? (' · ' + t.minVolt.toFixed(1) + '–' + t.maxVolt.toFixed(1) + 'V') : '';
+        return `<div class="trip-log-row">` +
+          `<div class="flex items-center justify-between text-xs">` +
+          `<span class="font-bold">${dStr} · ${t.driver || 'Conductor'}</span>` +
+          `<span class="font-bold text-emerald-400">${formatCopCurrency(t.estCostCop)}</span>` +
+          `</div>` +
+          `<div class="text-[11px] text-[var(--mute)] mt-1 tabular-nums">` +
+          `${Number(t.distanceKm || 0).toFixed(1).replace('.', ',')} km · ${formatTripDuration(t.durationSec)} · Vel. máx ${t.maxSpeedKmh || 0} km/h (media ${t.avgSpeedKmh || 0})${tempStr}${voltStr}` +
+          `</div>` +
+          `</div>`;
+      }).join('');
+    }
+
+    function openTripHistoryModal(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      loadTripHistory();
+      renderTripHistoryModal();
+      const ov = document.getElementById('trip-history-overlay');
+      if (ov) ov.classList.remove('hidden');
+    }
+
+    function closeTripHistoryModal() {
+      const ov = document.getElementById('trip-history-overlay');
+      if (ov) ov.classList.add('hidden');
+    }
+
+    function saveCurrentTripManually() {
+      const saved = finalizeActiveTrip('manual', Date.now());
+      if (saved) {
+        renderTripHistoryModal();
+        showJoyToast('Viaje guardado', saved.distanceKm + ' km · ' + formatCopCurrency(saved.estCostCop), 'ok');
+      } else {
+        showJoyToast('Recorrido corto', 'Necesitas al menos 0,5 km en el viaje actual para guardarlo', 'info');
+      }
+    }
+
+    function clearTripHistoryConfirm() {
+      showJoySysDialog({
+        title: 'Limpiar historial de viajes',
+        msg: '¿Deseas borrar todos los trayectos guardados del Trip Log?',
+        confirmLabel: 'Borrar historial',
+        confirmDanger: true,
+        onConfirm: function () {
+          tripHistoryList = [];
+          saveTripHistory();
+          renderTripHistoryModal();
+          showJoyToast('Historial limpio', 'Se vaciaron los registros del Trip Log', 'ok');
+        }
+      });
+    }
+
+    loadTripHistory();
 
     // --- 5-CARD 3D FAN COVERFLOW RENDERER (Real Covers + Non-Flat Curated Ambient Variants) ---
     function getMusicFallbackCardForOffset(baseThemeIdx, off) {
@@ -24039,6 +24521,7 @@
       if (typeof data.consumptionKmL === 'number' && data.consumptionKmL > 0) {
         state.fuelCons = data.consumptionKmL;
       }
+      trackActiveTripSample(nowTs);
       if (typeof data.engineHot === 'boolean') {
         state.engineHot = data.engineHot || (typeof state.obdTemp === 'number' && state.obdTemp >= (state.hotTempAlert || 105));
       }
@@ -24319,6 +24802,7 @@
     if (state.startupTab && state.startupTab !== 'home' && ['cockpit', 'music', 'map'].includes(state.startupTab)) {
       completeSwitchTab(state.startupTab);
     }
+    // Single lightweight metadata sync at boot (heavy Settings DOM build stays lazy in initMoreSettingsUI)
     updateMoreSystemReadouts();
     // Safety Boot Handler: #boot-overlay is already visible at 0ms via inline script; start animation right away and open Profile Selector on finish
     let _bootPerformed = false;

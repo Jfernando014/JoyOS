@@ -35,6 +35,7 @@ import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
 import android.util.LruCache
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -2520,6 +2521,77 @@ class MainActivity : ComponentActivity() {
     override fun onLowMemory() {
         super.onLowMemory()
         try { tileRamCache.evictAll() } catch (_: Throwable) {}
+    }
+
+    /**
+     * Non-intrusive hardware key / steering wheel control (SWC) observer.
+     * NEVER traps or swallows volume/media keys so OEM MCU handling keeps working normally,
+     * while syncing JoyOS UI state and displaying the floating Mini HUD immediately.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        try {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP,
+                    KeyEvent.KEYCODE_VOLUME_DOWN,
+                    KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                        val act = when (event.keyCode) {
+                            KeyEvent.KEYCODE_VOLUME_UP -> "up"
+                            KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
+                            else -> "mute"
+                        }
+                        mediaPollHandler.postDelayed({
+                            try {
+                                val vol = bridge.getMasterVolume()
+                                if (::webView.isInitialized) {
+                                    val payload = JSONObject().apply {
+                                        put("type", "volume")
+                                        put("action", act)
+                                        put("vol", vol)
+                                        put("muted", vol == 0)
+                                    }
+                                    webView.evaluateJavascript(
+                                        "if (typeof window.onHardwareKeyEvent === 'function') window.onHardwareKeyEvent($payload);",
+                                        null
+                                    )
+                                }
+                            } catch (_: Throwable) {}
+                        }, 60L)
+                    }
+                    KeyEvent.KEYCODE_MEDIA_NEXT,
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        val act = when (event.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "prev"
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                            else -> "play_pause"
+                        }
+                        runOnUiThread {
+                            try {
+                                if (::webView.isInitialized) {
+                                    val payload = JSONObject().apply {
+                                        put("type", "media")
+                                        put("action", act)
+                                    }
+                                    webView.evaluateJavascript(
+                                        "if (typeof window.onHardwareKeyEvent === 'function') window.onHardwareKeyEvent($payload);",
+                                        null
+                                    )
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                        mediaPollHandler.postDelayed({
+                            try { pollActiveBluetoothMedia(forceRefresh = true) } catch (_: Throwable) {}
+                        }, 450L)
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {
