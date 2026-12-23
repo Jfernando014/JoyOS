@@ -7500,6 +7500,63 @@
     html.legacy-flex-gap .flex>[style*="display:none"]+* {
       margin-left: 0 !important;
     }
+
+    /* Free Mali-450 GPU relief: pause decorative animations in background, screensaver, and hidden views */
+    html.joy-bg-paused *,
+    html.joy-bg-paused *::before,
+    html.joy-bg-paused *::after {
+      animation-play-state: paused !important;
+    }
+
+    html.joy-screensaver-active .view *,
+    .view.hidden * {
+      animation-play-state: paused !important;
+    }
+
+    /* Optional AC8227L GPU Lite mode (100% reversible toggle in Settings -> Pantalla) */
+    html.perf-lite .glass,
+    html.perf-lite .glass-strong,
+    html.perf-lite .glass-soft,
+    html.perf-lite .top-bar,
+    html.perf-lite .dock-bar,
+    html.perf-lite .nav-pill,
+    html.perf-lite .aj-card,
+    html.perf-lite .aj-modal,
+    html.perf-lite .modal-card,
+    html.perf-lite .backdrop-blur-md,
+    html.perf-lite .backdrop-blur-lg,
+    html.perf-lite .backdrop-blur-xl,
+    html.perf-lite .backdrop-blur-2xl,
+    html.perf-lite .backdrop-blur-sm,
+    html.perf-lite .backdrop-blur {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    html.perf-lite.dark .glass,
+    html.perf-lite.dark .glass-strong,
+    html.perf-lite.dark .aj-card,
+    html.perf-lite.dark .modal-card {
+      background-color: rgba(15, 23, 42, 0.94) !important;
+    }
+
+    html.perf-lite:not(.dark) .glass,
+    html.perf-lite:not(.dark) .glass-strong,
+    html.perf-lite:not(.dark) .aj-card,
+    html.perf-lite:not(.dark) .modal-card {
+      background-color: rgba(248, 250, 252, 0.96) !important;
+    }
+
+    html.perf-lite .animate-pulse,
+    html.perf-lite .animate-bounce,
+    html.perf-lite .animate-ping {
+      animation: none !important;
+    }
+
+    html.perf-lite .shadow-2xl,
+    html.perf-lite .shadow-xl {
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+    }
   </style>
 </head>
 
@@ -12012,6 +12069,12 @@
       hotTempAlert: 105,
       speedLimitAlert: 100,  // Stored canonically in km/h
       speedAlertEnabled: true,
+      voltageGuardEnabled: true,
+      voltageAlert: '',      // '' | 'alt_low' | 'alt_high' | 'batt_low'
+      _altLowSinceMs: 0,
+      _altHighSinceMs: 0,
+      _battLowSinceMs: 0,
+      lastVoltWarnAt: 0,
       alertChimeEnabled: true,
       nightDimming: true,
       autoLightDimming: true,
@@ -12020,6 +12083,7 @@
       startupTab: 'home',    // 'home' | 'cockpit' | 'music' | 'map'
       bootAnimEnabled: true,
       largeText: false,
+      perfLiteMode: false,
       valetMode: false,
       valetPin: '1234',
       _valetUnlockedSession: false,
@@ -12312,6 +12376,10 @@
       const htmlEl = document.documentElement;
       if (htmlEl) {
         htmlEl.classList.toggle('large-text', !!state.largeText);
+        htmlEl.classList.toggle('perf-lite', !!state.perfLiteMode);
+      }
+      if (document.body) {
+        document.body.classList.toggle('perf-lite', !!state.perfLiteMode);
       }
       if (state.themeMode === 'auto') {
         state.theme = resolveEffectiveTheme();
@@ -12351,6 +12419,7 @@
           hotTempAlert: state.hotTempAlert,
           speedLimitAlert: state.speedLimitAlert,
           speedAlertEnabled: state.speedAlertEnabled,
+          voltageGuardEnabled: state.voltageGuardEnabled,
           alertChimeEnabled: state.alertChimeEnabled,
           nightDimming: state.nightDimming,
           autoLightDimming: state.autoLightDimming,
@@ -12359,6 +12428,7 @@
           startupTab: state.startupTab,
           bootAnimEnabled: state.bootAnimEnabled,
           largeText: state.largeText,
+          perfLiteMode: state.perfLiteMode,
           fanMode: state.fanMode,
           fanTempThreshold: state.fanTempThreshold,
           fanContinuous: state.fanContinuous,
@@ -12398,6 +12468,7 @@
       setAjItemVal('pan', 'Brillo', state.brightness);
       setAjItemVal('pan', 'Atenuar de noche', !!state.nightDimming);
       setAjItemVal('pan', 'Tamaño de texto', state.largeText ? 1 : 0);
+      setAjItemVal('pan', 'Modo Fluidez AC8227L (GPU Lite)', !!state.perfLiteMode);
       setAjItemVal('pan', 'Animación de arranque', !!state.bootAnimEnabled);
       setAjItemVal('pan', 'Apagar pantalla tras', state.screenTimeout === '1m' ? 0 : (state.screenTimeout === 'never' ? 2 : 1));
       const stMap = { home: 0, cockpit: 1, music: 2, map: 3 };
@@ -12424,6 +12495,7 @@
       setAjItemVal('veh', 'Temperatura del motor sobre', state.hotTempAlert);
       setAjItemVal('veh', 'Activar alerta de velocidad', !!state.speedAlertEnabled);
       setAjItemVal('veh', 'Aviso de velocidad', state.speedLimitAlert);
+      setAjItemVal('veh', 'Guardián de alternador y batería', !!state.voltageGuardEnabled);
       setAjItemVal('veh', 'Timbre sonoro en alertas críticas', !!state.alertChimeEnabled);
 
       setAjItemVal('cond', 'Bloquear ajustes en movimiento', !!state.allowSpeedLock);
@@ -12461,6 +12533,7 @@
           if (typeof p.hotTempAlert === 'number') state.hotTempAlert = p.hotTempAlert;
           if (typeof p.speedLimitAlert === 'number') state.speedLimitAlert = p.speedLimitAlert;
           if (typeof p.speedAlertEnabled === 'boolean') state.speedAlertEnabled = p.speedAlertEnabled;
+          if (typeof p.voltageGuardEnabled === 'boolean') state.voltageGuardEnabled = p.voltageGuardEnabled;
           if (typeof p.alertChimeEnabled === 'boolean') state.alertChimeEnabled = p.alertChimeEnabled;
           if (typeof p.nightDimming === 'boolean') state.nightDimming = p.nightDimming;
           if (typeof p.autoLightDimming === 'boolean') state.autoLightDimming = p.autoLightDimming;
@@ -12469,6 +12542,7 @@
           if (p.startupTab === 'home' || p.startupTab === 'cockpit' || p.startupTab === 'music' || p.startupTab === 'map') state.startupTab = p.startupTab;
           if (typeof p.bootAnimEnabled === 'boolean') state.bootAnimEnabled = p.bootAnimEnabled;
           if (typeof p.largeText === 'boolean') state.largeText = p.largeText;
+          if (typeof p.perfLiteMode === 'boolean') state.perfLiteMode = p.perfLiteMode;
           if (typeof p.fanMode === 'string') state.fanMode = p.fanMode;
           if (typeof p.fanTempThreshold === 'number') state.fanTempThreshold = p.fanTempThreshold;
           if (typeof p.fanContinuous === 'boolean') state.fanContinuous = p.fanContinuous;
@@ -12836,6 +12910,11 @@
           state.hotTempAlert = 105;
           state.speedLimitAlert = 100;
           state.speedAlertEnabled = true;
+          state.voltageGuardEnabled = true;
+          state.voltageAlert = '';
+          state._altLowSinceMs = 0;
+          state._altHighSinceMs = 0;
+          state._battLowSinceMs = 0;
           state.alertChimeEnabled = true;
           state.nightDimming = true;
           state.autoLightDimming = true;
@@ -12845,6 +12924,7 @@
           state.startupTab = 'home';
           state.bootAnimEnabled = true;
           state.largeText = false;
+          state.perfLiteMode = false;
           state.fanMode = 'auto';
           state.fanTempThreshold = 65;
           state.fanContinuous = true;
@@ -14354,6 +14434,7 @@
 
     function openScreensaver() {
       state.screensaverActive = true;
+      if (document.documentElement) document.documentElement.classList.add('joy-screensaver-active');
       const ov = document.getElementById('screensaver-overlay');
       if (ov) {
         ov.classList.remove('hidden');
@@ -14366,6 +14447,7 @@
 
     function closeScreensaver() {
       state.screensaverActive = false;
+      if (document.documentElement) document.documentElement.classList.remove('joy-screensaver-active');
       const ov = document.getElementById('screensaver-overlay');
       if (ov) {
         ov.classList.add('hidden');
@@ -14378,6 +14460,7 @@
       const box = document.getElementById('ss-drift-box');
       if (box) box.style.transform = 'translate(0px, 0px)';
       scheduleIdleScreensaver();
+      if (typeof updateHardwareStatus === 'function') updateHardwareStatus(false);
     }
 
     function cycleScreensaverBg(idx) {
@@ -16362,6 +16445,7 @@
           { t: 'tog', l: 'Atenuar de noche', d: 'Reduce el brillo suavemente entre 7:00 p. m. y 6:00 a. m.', v: true },
           { h: 'Legibilidad y Reposo' },
           { t: 'seg', l: 'Tamaño de texto', o: ['Normal', 'Grande'], v: 0 },
+          { t: 'tog', l: 'Modo Fluidez AC8227L (GPU Lite)', v: false, d: 'Desactiva desenfoques blur y brillos pesados para máximos FPS en Mali-450' },
           { t: 'tog', l: 'Animación de arranque', v: true },
           { t: 'seg', l: 'Apagar pantalla tras', o: ['1 min', '5 min', 'Nunca'], v: 1, d: 'Activa salvapantallas por inactividad y mantiene o libera bloqueo de pantalla' },
           { t: 'act', l: 'Activar salvapantallas ahora', b: 'Activar', d: 'Inicia ahora la pantalla de reposo con reloj, clima y música' },
@@ -16425,6 +16509,7 @@
           { t: 'rng', l: 'Temperatura del motor sobre', min: 95, max: 118, v: 105, u: ' °C' },
           { t: 'tog', l: 'Activar alerta de velocidad', v: true, d: 'Notifica cuando superas el límite configurado' },
           { t: 'rng', l: 'Aviso de velocidad', min: 40, max: 160, v: 100, u: ' km/h' },
+          { t: 'tog', l: 'Guardián de alternador y batería', v: true, d: 'Alerta voltaje <13.0V o >15.0V en marcha y batería baja <11.8V apagado' },
           { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Emite tono acústico en sobrecalentamiento, llanta baja o exceso' },
           { h: 'Sensores, Odómetro y R5' },
           { t: 'info', l: 'Adaptador OBD2', v: 'Sin conexión OBD2' },
@@ -17120,6 +17205,9 @@
             state.nightDimming = x.v;
           } else if (x.l === 'Animación de arranque') {
             state.bootAnimEnabled = x.v;
+          } else if (x.l === 'Modo Fluidez AC8227L (GPU Lite)') {
+            state.perfLiteMode = x.v;
+            showJoyToast('Modo GPU Lite', x.v ? 'Activado: menos blurs y máximos FPS en AC8227L' : 'Desactivado: efectos visuales completos restaurados', 'ok');
           } else if (x.l === 'Bluetooth') {
             let btDoneSync = !window.AndroidBridge;
             if (window.AndroidBridge && typeof window.AndroidBridge.setBluetoothPower === 'function') {
@@ -17176,6 +17264,14 @@
             state.btAutoPlay = x.v;
           } else if (x.l === 'Activar alerta de velocidad') {
             state.speedAlertEnabled = x.v;
+          } else if (x.l === 'Guardián de alternador y batería') {
+            state.voltageGuardEnabled = x.v;
+            if (!x.v) {
+              state.voltageAlert = '';
+              state._altLowSinceMs = 0;
+              state._altHighSinceMs = 0;
+              state._battLowSinceMs = 0;
+            }
           } else if (x.l === 'Timbre sonoro en alertas críticas') {
             state.alertChimeEnabled = x.v;
             if (x.v) playAlertChime('ok');
@@ -21535,6 +21631,9 @@
       const elBattSt = document.getElementById('ck-fs-batt-state');
       if (elBattSt) {
         if (vVal === null) { elBattSt.textContent = ''; }
+        else if (state.voltageAlert === 'alt_low') { elBattSt.textContent = 'Alt. FALLO!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
+        else if (state.voltageAlert === 'alt_high') { elBattSt.textContent = 'Sobretensión!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
+        else if (state.voltageAlert === 'batt_low') { elBattSt.textContent = 'Bat. Baja!'; elBattSt.className = 'text-[10px] font-bold text-amber-400'; }
         else if (vVal >= 13.4 && vVal <= 15.0) { elBattSt.textContent = 'Alt. OK'; elBattSt.className = 'text-[10px] text-emerald-400'; }
         else if (vVal > 15.0) { elBattSt.textContent = 'Alta !'; elBattSt.className = 'text-[10px] text-amber-400'; }
         else if (vVal >= 12.1) { elBattSt.textContent = 'Reposo'; elBattSt.className = 'text-[10px] text-[var(--mute)]'; }
@@ -22988,7 +23087,7 @@
 
       if (hBatt) {
         hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
-        hBatt.className = 'font-semibold text-[var(--accent)] tabular-nums';
+        hBatt.className = getVoltageReadoutClass(true);
       }
       if (hCons) {
         hCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
@@ -23013,7 +23112,7 @@
       if (ckTemp) { ckTemp.textContent = tempVal; ckTemp.className = (state.obdConnected && state.engineHot) ? 'font-bold text-amber-500' : 'font-semibold'; }
       if (ckBatt) {
         ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
-        ckBatt.className = 'font-semibold text-[var(--accent)]';
+        ckBatt.className = getVoltageReadoutClass(false);
       }
       if (ckCons) {
         ckCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
@@ -23053,13 +23152,125 @@
       bindSongCoverSwipe();
     }
 
+    function getVoltageReadoutClass(includeTabular) {
+      if (state.voltageAlert === 'alt_low' || state.voltageAlert === 'alt_high') {
+        return includeTabular ? 'font-bold text-rose-400 tabular-nums' : 'font-bold text-rose-400';
+      }
+      if (state.voltageAlert === 'batt_low') {
+        return includeTabular ? 'font-bold text-amber-400 tabular-nums' : 'font-bold text-amber-400';
+      }
+      return includeTabular ? 'font-semibold text-[var(--accent)] tabular-nums' : 'font-semibold text-[var(--accent)]';
+    }
+
+    function evaluateAlternatorBatteryGuard(nowTs) {
+      const ts = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const v = typeof state.voltage === 'number' ? state.voltage : NaN;
+      if (!state.voltageGuardEnabled || !state.obdConnected || isNaN(v) || v <= 5.0) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        state.voltageAlert = '';
+        return '';
+      }
+
+      const rpm = typeof state.rpm === 'number' && !isNaN(state.rpm) ? state.rpm : 0;
+      const engineRunning = rpm > 500;
+      const engineOff = rpm <= 250;
+
+      if (engineRunning && v < 13.0) {
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'alt_low') state.voltageAlert = '';
+        if (!state._altLowSinceMs) state._altLowSinceMs = ts;
+        if (ts - state._altLowSinceMs >= 15000) {
+          state.voltageAlert = 'alt_low';
+          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('danger');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
+              title: 'Alerta Alternador · No carga (' + v.toFixed(1) + ' V)',
+              tag: 'Voltaje < 13.0V en marcha · Revisar correa/alternador',
+              tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if (engineRunning && v > 15.0) {
+        state._altLowSinceMs = 0;
+        state._battLowSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'alt_high') state.voltageAlert = '';
+        if (!state._altHighSinceMs) state._altHighSinceMs = ts;
+        if (ts - state._altHighSinceMs >= 10000) {
+          state.voltageAlert = 'alt_high';
+          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('danger');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
+              title: 'Alerta Sobretensión · ' + v.toFixed(1) + ' V',
+              tag: 'Regulador > 15.0V con motor encendido · Riesgo eléctrico',
+              tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if (engineOff && v < 11.8) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'batt_low') state.voltageAlert = '';
+        if (!state._battLowSinceMs) state._battLowSinceMs = ts;
+        if (ts - state._battLowSinceMs >= 12000) {
+          state.voltageAlert = 'batt_low';
+          if (ts - (state.lastVoltWarnAt || 0) >= 90000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('warn');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0',
+              title: 'Batería baja (' + v.toFixed(1) + ' V)',
+              tag: 'Motor apagado < 11.8V · Evita dejar accesorios encendidos',
+              tagClass: 'text-[11px] font-semibold text-amber-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if ((engineRunning && v >= 13.2 && v <= 14.8) || (engineOff && v >= 12.0)) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        state.voltageAlert = '';
+      }
+      return state.voltageAlert;
+    }
+
     function renderFastTelemetryTick() {
       updateTelemetryUI();
       const tempVal = state.obdConnected ? formatTemp(state.obdTemp) : formatTemp(state.cpuTemp);
       const ecuEl = document.getElementById('home-ecu-status');
       if (ecuEl) ecuEl.textContent = tempVal;
       const hBatt = document.getElementById('home-batt-text');
-      if (hBatt) hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
+      if (hBatt) {
+        hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
+        hBatt.className = getVoltageReadoutClass(true);
+      }
       const hCons = document.getElementById('home-cons-text');
       if (hCons) hCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
 
@@ -23093,7 +23304,10 @@
         const ckTemp = document.getElementById('ck-fs-temp');
         if (ckTemp) ckTemp.textContent = tempVal;
         const ckBatt = document.getElementById('ck-fs-batt');
-        if (ckBatt) ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
+        if (ckBatt) {
+          ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
+          ckBatt.className = getVoltageReadoutClass(false);
+        }
         const ckCons = document.getElementById('ck-fs-cons');
         if (ckCons) ckCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
       }
@@ -23379,6 +23593,37 @@
     };
 
     let _hwPollTick = 0;
+    let _hwScreensaverSkipTick = 0;
+    window._joyUiVisible = true;
+    window._joyBgPaused = false;
+
+    window.onJoyUiVisibilityChanged = function (visible) {
+      const nextVis = !!visible;
+      const wasPaused = !!window._joyBgPaused;
+      window._joyUiVisible = nextVis;
+      window._joyBgPaused = !nextVis;
+      if (document.documentElement) {
+        document.documentElement.classList.toggle('joy-bg-paused', !nextVis);
+      }
+      if (nextVis && wasPaused) {
+        _hwScreensaverSkipTick = 0;
+        if (typeof updateTopClockLive === 'function') updateTopClockLive();
+        if (typeof updateHardwareStatus === 'function') updateHardwareStatus(false);
+      }
+    };
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', function () {
+        if (typeof window.onJoyUiVisibilityChanged === 'function') {
+          window.onJoyUiVisibilityChanged(!document.hidden);
+        }
+      });
+    }
+
+    function isJoyUiBackgrounded() {
+      return !!window._joyBgPaused || (typeof document !== 'undefined' && !!document.hidden);
+    }
+
     function syncTopBarPhoneReadouts() {
       const topBatt = document.getElementById('top-phone-batt');
       const topSig = document.getElementById('top-signal-icon');
@@ -23401,9 +23646,18 @@
 
     function updateHardwareStatus(forceHeavy) {
       if (!window.AndroidBridge) return;
+      if (!forceHeavy) {
+        // Pause synchronous JS<->Kotlin IPC polling completely while JoyOS is hidden behind Waze/Maps/Settings
+        if (isJoyUiBackgrounded()) return;
+        // Throttle to every 25s (5 ticks) and skip heavy polls while Screensaver is active
+        if (state.screensaverActive) {
+          _hwScreensaverSkipTick++;
+          if (_hwScreensaverSkipTick % 5 !== 1) return;
+        }
+      }
       _hwPollTick++;
       const inSettings = state.tab === 'settings';
-      const runHeavy = !!forceHeavy || inSettings || (_hwPollTick % 3 === 1);
+      const runHeavy = !!forceHeavy || (!state.screensaverActive && (inSettings || (_hwPollTick % 3 === 1)));
 
       // 1. Wi-Fi, IP, Internet & Hotspot
       try {
@@ -23670,7 +23924,7 @@
 
     window.onTelemetryUpdate = function (data) {
       if (!data) return;
-      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
+      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.voltageAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
       const nowTs = Date.now();
       if (typeof data.gpsTimeMs === 'number') {
         handleClockOrDateSync(data.gpsTimeMs);
@@ -23781,6 +24035,7 @@
       if (typeof data.voltage === 'number' && data.voltage > 0) {
         state.voltage = data.voltage;
       }
+      evaluateAlternatorBatteryGuard(nowTs);
       if (typeof data.consumptionKmL === 'number' && data.consumptionKmL > 0) {
         state.fuelCons = data.consumptionKmL;
       }
@@ -23824,7 +24079,7 @@
       if (typeof data.btEnabled === 'boolean') state.btEnabled = data.btEnabled;
       if (typeof data.phoneBattery === 'number') state.phoneBattery = data.phoneBattery;
       if (typeof data.phoneSignal === 'number') state.phoneSignal = data.phoneSignal;
-      const nextStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}`;
+      const nextStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.voltageAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
       if (prevStructSig !== nextStructSig || state.tab === 'settings') {
         updateMoreSystemReadouts();
         if (state.tab === 'settings' && state.settingsSubView === 'more' && !_ajRangeDragging) {
@@ -23888,6 +24143,7 @@
     }
 
     function updateTopClockLive() {
+      if (typeof isJoyUiBackgrounded === 'function' && isJoyUiBackgrounded()) return;
       if (typeof handleClockOrDateSync === 'function') handleClockOrDateSync();
       const clockEl = document.getElementById('clock');
       if (!clockEl) return;
@@ -23908,6 +24164,7 @@
 
     // Monotonic audio progress clock during playback (prevents +2s / -1s drift and timer jitter)
     setInterval(() => {
+      if (typeof isJoyUiBackgrounded === 'function' && isJoyUiBackgrounded()) return;
       if (state.callState && state.callState !== 'idle' && typeof refreshCallTimers === 'function') {
         refreshCallTimers();
       }

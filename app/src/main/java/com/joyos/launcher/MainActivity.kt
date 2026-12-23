@@ -2478,6 +2478,14 @@ class MainActivity : ComponentActivity() {
         try { attachMediaSessionsIfAllowed() } catch (_: Throwable) {}
         try { refreshBtTelemetryFromProfiles() } catch (_: Throwable) {}
         try {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.onJoyUiVisibilityChanged === 'function') window.onJoyUiVisibilityChanged(true);",
+                    null
+                )
+            }
+        } catch (_: Throwable) {}
+        try {
             mediaPollHandler.removeCallbacks(mediaPollRunnable)
             mediaPollHandler.postDelayed(mediaPollRunnable, 1500L)
         } catch (_: Throwable) {}
@@ -2488,6 +2496,14 @@ class MainActivity : ComponentActivity() {
         // Only stop interactive BT scan & UI poll on pause — NEVER tear down OBD2, GPS, TPMS, or music!
         try { stopInteractiveBtScan(resumeObdBg = true) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
+        try {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.onJoyUiVisibilityChanged === 'function') window.onJoyUiVisibilityChanged(false);",
+                    null
+                )
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun onTrimMemory(level: Int) {
