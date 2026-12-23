@@ -25,6 +25,7 @@ const CANONICAL_SUITES = [
   'verify_v1115_zoom_radio_menu.mjs',
   'verify_v1116_obd_checkup_audio.mjs',
   'verify_v1117_stability_hardening.mjs',
+  'verify_v1118_perf_voltage_guard.mjs',
 ];
 
 let passed = 0;
