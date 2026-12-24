@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040, user-scalable=no" />
-  <!-- JOYOS_PROD_VER=1.1.20 -->
-  <title>JoyOS Production v1.1.20 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.21 -->
+  <title>JoyOS Production v1.1.21 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7962,7 +7962,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.20</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.21</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -11602,7 +11602,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.20';
+    const JOYOS_VERSION = '1.1.21';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -12917,7 +12917,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.20',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.21',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -14385,7 +14385,6 @@
       showJoyToast('Abriendo ' + label + ' (requiere captcha manual del portal oficial)');
     }
 
-    const _coHolidayYearCache = {};
     function getGregorianEasterSunday(year) {
       const a = year % 19;
       const b = Math.floor(year / 100);
@@ -14405,7 +14404,8 @@
     }
 
     function getColombiaHolidaysForYear(year) {
-      if (_coHolidayYearCache[year]) return _coHolidayYearCache[year];
+      const cache = window._coHolidayYearCache || (window._coHolidayYearCache = {});
+      if (cache[year]) return cache[year];
       const map = {};
       function putDate(dt, name) {
         if (dt.getFullYear() !== year) return;
@@ -14444,7 +14444,7 @@
       putDate(new Date(ey, em, ed + 64), 'Corpus Christi');
       putDate(new Date(ey, em, ed + 71), 'Sagrado Corazón');
 
-      _coHolidayYearCache[year] = map;
+      cache[year] = map;
       return map;
     }
 
