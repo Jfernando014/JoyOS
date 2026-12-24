@@ -27,6 +27,7 @@ const CANONICAL_SUITES = [
   'verify_v1117_stability_hardening.mjs',
   'verify_v1118_perf_voltage_guard.mjs',
   'verify_v1119_trip_swc_boot.mjs',
+  'verify_v1120_pico_schedule.mjs',
 ];
 
 let passed = 0;
