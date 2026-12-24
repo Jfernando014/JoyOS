@@ -3,8 +3,8 @@
 > **Proyecto:** **JoyOS** — Launcher Automotriz Nativo (`HOME` Android) y Suite de Telemetría para **Chevrolet Joy 1.4L 8V**  
 > **Carpeta oficial:** `D:\J Fernando\Yo\Proyectos\JoyOS`  
 > **Repositorio Git:** `https://github.com/Jfernando014/JoyOS.git` (`dev` = desarrollo/CI, `main` = OTA Release automático)  
-> **Versión en producción (`main`):** `v1.1.21` (`versionCode = 34`, `applicationId = com.joyos.launcher.debug`)  
-> **Referencia profunda (protocolos, AIDL HCN, PIDs OBD2 e historial v1.1.0–v1.1.21):** lee `docs/JOYOS_MEMORY.md` cuando necesites detalles históricos o de bajo nivel.
+> **Versión en producción (`main`):** `v1.1.22` (`versionCode = 35`, `applicationId = com.joyos.launcher.debug`)  
+> **Referencia profunda (protocolos, AIDL HCN, PIDs OBD2 e historial v1.1.0–v1.1.22):** lee `docs/JOYOS_MEMORY.md` cuando necesites detalles históricos o de bajo nivel.
 
 ---
 
@@ -12,7 +12,7 @@
 
 - Responde siempre en **español**, de forma clara, concisa y directa, usando enlaces clicables `file:///` a los archivos modificados.
 - **Usuario y perfiles reales:** Propietario **JFer** (teléfono `JF5RCHO`), segundo conductor (hermano, `S23 Ultra de FernandoP`). Ciudad por defecto: **Popayán, Colombia**.
-- **Vehículo:** **Chevrolet Joy 1.4L 8V** (gasolina, aspirado natural; ralentí típico: carga motor `19%–22%`, batería `12.4V` apagado / `13.8V–14.5V` alternador en marcha). Nombre Bluetooth del radio: `"The white"` (PIN `1234`).
+- **Vehículo:** **Chevrolet Joy 1.4L 8V** (gasolina, aspirado natural con carga inteligente **GM RVC**; ralentí típico: carga motor `19%–22%`, batería `12.4V` apagado / `12.5V–13.3V` en modo RVC Eco / `13.4V–14.8V` bajo carga activa). Nombre Bluetooth del radio: `"The white"` (PIN `1234`).
 
 ---
 
@@ -61,6 +61,7 @@ NO asumas Android moderno ni hardware genérico. Toda solución debe respetar ex
    - **PROHIBIDO llamar `setPriority(device, 0)` / `PRIORITY_OFF`** sobre teléfonos (Android 8.1 bloquea permanentemente futuras reconexiones).
    - Reconocer siempre `Vlink` / `iCar` / `OBD` en receptores ACL/perfiles para no disparar reconexiones A2DP falsas ni desconectar música al conectar/desconectar el OBD2.
    - Mantener `bridge.isBtMediaPlayingNow()` cableado a `ObdBleManager.isA2dpSinkStreamingNow()`, prioridad BLE `CONNECTION_PRIORITY_LOW_POWER`, supresión de `startScan` BLE activo cuando suena música y hay MAC guardada, backoff `30–90s`, cadencia GATT `85ms`/`780ms`, `emptyCycles >= 14`, e histéresis de `JoyAudioDspEngine` (`>= 30 mB` / `1.8s`).
+   - **PROHIBIDO abrir WebAudio `AudioContext` en WebView nativo** (`playAlertChime` usa solo alertas visuales mientras haya BT/Radio/llamada y `AndroidBridge.playNonIntrusiveAlertTone` sobre `STREAM_NOTIFICATION` sin AudioFocus cuando la cabina está en silencio; Chromium 61 WebAudio secuestra `STREAM_MUSIC` y corta `com.autochips.bluetooth`).
    - **NO tumbar telemetría** (OBD2, GPS, TPMS) en `onPause`/`onStop` ni al pulsar el botón físico Home o abrir ajustes del sistema.
 
 6. **Bloqueo de Auto-Zoom y Resiliencia en WebView:**
@@ -90,7 +91,7 @@ NO asumas Android moderno ni hardware genérico. Toda solución debe respetar ex
 | `app/src/main/java/com/joyos/launcher/services/OtaUpdateManager.kt` | OTA vía GitHub Releases (`JoyOSLauncher.apk`) + respaldo en Descargas |
 | `app/src/main/java/com/joyos/launcher/services/JoyMediaNotificationListener.kt` & `JoyMediaArtworkHelper.kt` | Metadatos multimedia, carátulas offline y estado real de reproducción |
 | `app/src/main/java/com/joyos/launcher/services/JoyHardwareOptimizer.kt` | Optimización in-app RAM/animaciones/audio seguro/ADB + inspector REA |
-| `tests/run_all.mjs` | Ejecutor unificado de las **23 suites canónicas de verificación** |
+| `tests/run_all.mjs` | Ejecutor unificado de las **24 suites canónicas de verificación** |
 | `.github/workflows/build-apk.yml` | CI Gradle + JDK 17 (`assembleRelease` en `dev`/`main`; publica Release OTA solo en `main`) |
 
 ---
@@ -100,7 +101,7 @@ NO asumas Android moderno ni hardware genérico. Toda solución debe respetar ex
 1. **Rama de trabajo:** Trabajar siempre en **`dev`**.
 2. **Commits atómicos limpios:** Separar cambios lógicos (`fix(...)`, `feat(...)`, `refactor(...)`, `test(...)`) y dejar el incremento de versión en un commit final dedicado (`chore(release): bump version to vX.Y.Z (versionCode N)`).
 3. **Verificación obligatoria antes de push:**
-   - Ejecutar `node tests/run_all.mjs` desde la raíz del repositorio y confirmar **100% PASS** (actualmente `23/23 PASS`).
+   - Ejecutar `node tests/run_all.mjs` desde la raíz del repositorio y confirmar **100% PASS** (actualmente `24/24 PASS`).
    - Al añadir nuevas funciones o correcciones críticas, crear una nueva suite `tests/verify_vXXXX_<tema>.mjs` y agregarla a `tests/run_all.mjs`.
 4. **CI y Merge a `main`:**
    - Hacer `git push origin dev` y verificar que el workflow de GitHub Actions (`build-apk.yml`) compile en verde.

@@ -2,7 +2,7 @@
 set -e
 
 echo "====================================================================="
-echo "   JoyOS v1.1.21 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO"
+echo "   JoyOS v1.1.22 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO"
 echo "   Chevrolet Joy 1.4L 8V · Unidad AC8227L (Android 8.1 · 1024x600)"
 echo "====================================================================="
 echo ""
@@ -16,7 +16,7 @@ fi
 echo "  -> Tablet conectada correctamente."
 echo ""
 
-echo "[2/6] Verificando instalación de JoyOSLauncher.apk (v1.1.21)..."
+echo "[2/6] Verificando instalación de JoyOSLauncher.apk (v1.1.22)..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/../JoyOSLauncher.apk" ]; then
     echo "  -> Instalando JoyOSLauncher.apk desde la raíz del proyecto..."
@@ -101,6 +101,6 @@ echo "  -> Servicios OEM de fábrica verificados y protegidos (BT, Radio FM HCN,
 echo ""
 
 echo "====================================================================="
-echo "   OPTIMIZACIÓN SEGURA COMPLETADA - Iniciando JoyOS v1.1.21..."
+echo "   OPTIMIZACIÓN SEGURA COMPLETADA - Iniciando JoyOS v1.1.22..."
 echo "====================================================================="
 adb shell am start -n "$JOY_PKG/com.joyos.launcher.MainActivity" 2>/dev/null || true
