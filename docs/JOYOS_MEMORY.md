@@ -77,7 +77,7 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 
 ---
 
-## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.21`)
+## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.22`)
 
 | Versión | `versionCode` | Commit `main` / `dev` | Resumen de Cambios Clave |
 |---|---|---|---|
@@ -102,7 +102,8 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 | `v1.1.18` | `31` | `1b2352a` | Pausa inteligente de polling/animaciones en segundo plano y Salvapantallas, toggle reversible **Modo Fluidez AC8227L (`GPU Lite`)** y **Guardián de Alternador y Batería OBD2** en vivo (`<13.0V`, `>15.0V`, `<11.8V` KOEO) |
 | `v1.1.19` | `32` | `95b0a6c` | **Historial Automático de Viajes (Trip Log)** offline (máx. 60 trayectos) con costo estimado en **COP**, observador no intrusivo de teclas del timón (`dispatchKeyEvent`) + Mini HUD flotante, arranque en frío con DOM diferido de Ajustes y archivo de prototipos históricos en `archive/` |
 | `v1.1.20` | `33` | `25d7ecf` | Horario real de **Pico y Placa** (`7:00 a. m. – 8:00 p. m.` Popayán/estándar y `6:00 a. m. – 9:00 p. m.` Bogotá) con cambio automático en vivo al cruzar inicio/fin de franja |
-| `v1.1.21` | `34` | Release | Exención offline de los **18 festivos oficiales de Colombia** (fijos + Ley Emiliani + Semana Santa/Pascua) en Pico y Placa + actualización de memoria técnica y 23 suites canónicas |
+| `v1.1.21` | `34` | `d02b42c` | Exención offline de los **18 festivos oficiales de Colombia** (fijos + Ley Emiliani + Semana Santa/Pascua) en Pico y Placa + actualización de memoria técnica y 23 suites canónicas |
+| `v1.1.22` | `35` | Release | Blindaje anti-secuestro de audio BT/FM en `playAlertChime()` (prohibido `AudioContext` en WebView nativo + tono nativo `STREAM_NOTIFICATION` silenciado con BT/Radio/llamada) y calibración **GM RVC** (`12.5–13.3V` = `RVC Eco` normal, falla real `<12.2V` ≥35 s, cooldown 10 min) en Guardián y Checkup OBD2 |
 
 ---
 
@@ -114,4 +115,4 @@ Ejecutar desde la raíz (`D:\J Fernando\Yo\Proyectos\JoyOS`):
 node tests/run_all.mjs
 ```
 
-Cubre 23 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.21`.
+Cubre 24 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.22`.
