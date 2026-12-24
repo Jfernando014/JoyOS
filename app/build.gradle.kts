@@ -11,8 +11,8 @@ android {
         applicationId = "com.joyos.launcher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 29
-        versionName = "1.1.16"
+        versionCode = 34
+        versionName = "1.1.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

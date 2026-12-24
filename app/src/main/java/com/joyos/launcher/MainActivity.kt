@@ -35,17 +35,21 @@ import android.os.SystemClock
 import android.telephony.TelephonyManager
 import android.util.Log
 import android.util.LruCache
+import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.app.ActivityCompat
@@ -73,6 +77,8 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : ComponentActivity() {
 
@@ -96,6 +102,11 @@ class MainActivity : ComponentActivity() {
 
     private var baselineWebScale: Float = 0f
     private var softKeyboardWasOpen: Boolean = false
+    @Volatile private var webViewCrashCount: Int = 0
+    @Volatile private var lastWebViewCrashMs: Long = 0L
+    @Volatile private var isRecoveringWebView: Boolean = false
+    private val mapTileWriteCounter = AtomicInteger(0)
+    private val mapTilePruneRunning = AtomicBoolean(false)
     private val imeVisibleRect = Rect()
     private val imeLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
         try {
@@ -222,7 +233,12 @@ class MainActivity : ComponentActivity() {
             onResetTrip = { gpsManager.resetTripOdometer() },
             onSetScreenTimeout = { mode -> runOnUiThread { applyScreenTimeoutMode(mode) } },
             onRequestPermissions = { runOnUiThread { ensureAutomotivePermissions() } },
-            onClearWebCache = { runOnUiThread { try { webView.clearCache(true) } catch (_: Throwable) {} } },
+            onClearWebCache = {
+                try { tileRamCache.evictAll() } catch (_: Throwable) {}
+                runOnUiThread { try { webView.clearCache(true) } catch (_: Throwable) {} }
+            },
+            onGetMapTileCacheStats = { getMapTileCacheStatsJson() },
+            onClearMapTileCache = { clearMapTileCacheJson() },
             onResetWebViewZoom = { runOnUiThread { resetWebViewScaleAndScroll() } },
             onReloadUi = { runOnUiThread { loadJoyOS() } },
             onEvaluateJs = { script -> runOnUiThread { webView.evaluateJavascript(script, null) } },
@@ -436,6 +452,7 @@ class MainActivity : ComponentActivity() {
         loadJoyOS()
         lifecycleScope.launch(Dispatchers.IO) {
             try { bridge.warmInstalledAppsCache() } catch (_: Throwable) {}
+            try { pruneMapTileDiskCacheSafe() } catch (_: Throwable) {}
         }
         ensureAutomotivePermissions()
         registerAutomotiveMediaReceivers()
@@ -2462,6 +2479,14 @@ class MainActivity : ComponentActivity() {
         try { attachMediaSessionsIfAllowed() } catch (_: Throwable) {}
         try { refreshBtTelemetryFromProfiles() } catch (_: Throwable) {}
         try {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.onJoyUiVisibilityChanged === 'function') window.onJoyUiVisibilityChanged(true);",
+                    null
+                )
+            }
+        } catch (_: Throwable) {}
+        try {
             mediaPollHandler.removeCallbacks(mediaPollRunnable)
             mediaPollHandler.postDelayed(mediaPollRunnable, 1500L)
         } catch (_: Throwable) {}
@@ -2472,6 +2497,14 @@ class MainActivity : ComponentActivity() {
         // Only stop interactive BT scan & UI poll on pause — NEVER tear down OBD2, GPS, TPMS, or music!
         try { stopInteractiveBtScan(resumeObdBg = true) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacks(mediaPollRunnable) } catch (_: Throwable) {}
+        try {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if (typeof window.onJoyUiVisibilityChanged === 'function') window.onJoyUiVisibilityChanged(false);",
+                    null
+                )
+            }
+        } catch (_: Throwable) {}
     }
 
     override fun onTrimMemory(level: Int) {
@@ -2483,6 +2516,82 @@ class MainActivity : ComponentActivity() {
                 tileRamCache.trimToSize(tileRamCache.maxSize() / 2)
             }
         } catch (_: Throwable) {}
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        try { tileRamCache.evictAll() } catch (_: Throwable) {}
+    }
+
+    /**
+     * Non-intrusive hardware key / steering wheel control (SWC) observer.
+     * NEVER traps or swallows volume/media keys so OEM MCU handling keeps working normally,
+     * while syncing JoyOS UI state and displaying the floating Mini HUD immediately.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        try {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP,
+                    KeyEvent.KEYCODE_VOLUME_DOWN,
+                    KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                        val act = when (event.keyCode) {
+                            KeyEvent.KEYCODE_VOLUME_UP -> "up"
+                            KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
+                            else -> "mute"
+                        }
+                        mediaPollHandler.postDelayed({
+                            try {
+                                val vol = bridge.getMasterVolume()
+                                if (::webView.isInitialized) {
+                                    val payload = JSONObject().apply {
+                                        put("type", "volume")
+                                        put("action", act)
+                                        put("vol", vol)
+                                        put("muted", vol == 0)
+                                    }
+                                    webView.evaluateJavascript(
+                                        "if (typeof window.onHardwareKeyEvent === 'function') window.onHardwareKeyEvent($payload);",
+                                        null
+                                    )
+                                }
+                            } catch (_: Throwable) {}
+                        }, 60L)
+                    }
+                    KeyEvent.KEYCODE_MEDIA_NEXT,
+                    KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        val act = when (event.keyCode) {
+                            KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "prev"
+                            KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                            KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                            else -> "play_pause"
+                        }
+                        runOnUiThread {
+                            try {
+                                if (::webView.isInitialized) {
+                                    val payload = JSONObject().apply {
+                                        put("type", "media")
+                                        put("action", act)
+                                    }
+                                    webView.evaluateJavascript(
+                                        "if (typeof window.onHardwareKeyEvent === 'function') window.onHardwareKeyEvent($payload);",
+                                        null
+                                    )
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                        mediaPollHandler.postDelayed({
+                            try { pollActiveBluetoothMedia(forceRefresh = true) } catch (_: Throwable) {}
+                        }, 450L)
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {
@@ -2636,7 +2745,7 @@ class MainActivity : ComponentActivity() {
                 try {
                     val baseUa = userAgentString ?: "Mozilla/5.0"
                     if (!baseUa.contains("JoyOS")) {
-                        userAgentString = "$baseUa JoyOS/1.1.16"
+                        userAgentString = "$baseUa JoyOS/1.1.21"
                     }
                 } catch (_: Throwable) {}
             }
@@ -2660,6 +2769,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        detail?.didCrash() == true
+                    } else {
+                        false
+                    }
+                    Log.e("JoyOS", "WebView renderer process gone (didCrash=$didCrash). Triggering safe auto-recovery...")
+                    return recoverWebViewAfterRenderProcessGone(view, didCrash)
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     try {
@@ -2679,6 +2798,77 @@ class MainActivity : ComponentActivity() {
 
             addJavascriptInterface(bridge, "AndroidBridge")
         }
+    }
+
+    /**
+     * Recovers cleanly if Android 8.1 LowMemoryKiller or a WebView renderer crash terminates the
+     * Chromium 61 render process. Replaces only the WebView inside main_root without stopping
+     * OBD2, GPS, TPMS, DSP, HCN Radio, or Bluetooth audio services.
+     */
+    private fun recoverWebViewAfterRenderProcessGone(deadView: WebView?, didCrash: Boolean): Boolean {
+        if (isFinishing || isDestroyed) return true
+        if (isRecoveringWebView) return true
+        isRecoveringWebView = true
+
+        // Relieve RAM pressure immediately (primary cause of renderer OOM on AC8227L)
+        try { tileRamCache.evictAll() } catch (_: Throwable) {}
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWebViewCrashMs > 60_000L) {
+            webViewCrashCount = 0
+        }
+        webViewCrashCount++
+        lastWebViewCrashMs = now
+        val retryDelayMs = when {
+            webViewCrashCount <= 1 -> 180L
+            webViewCrashCount == 2 -> 600L
+            webViewCrashCount == 3 -> 1500L
+            webViewCrashCount <= 5 -> 3000L
+            else -> 6000L
+        }
+
+        mediaPollHandler.postDelayed({
+            try {
+                if (isFinishing || isDestroyed) return@postDelayed
+                val rootContainer = findViewById<FrameLayout>(R.id.main_root)
+                    ?: (deadView?.parent as? ViewGroup)
+                    ?: (if (::webView.isInitialized) webView.parent as? ViewGroup else null)
+
+                val viewsToDestroy = linkedSetOf<WebView>()
+                if (deadView != null) viewsToDestroy.add(deadView)
+                if (::webView.isInitialized) viewsToDestroy.add(webView)
+
+                for (oldView in viewsToDestroy) {
+                    try { (oldView.parent as? ViewGroup)?.removeView(oldView) } catch (_: Throwable) {}
+                    try { oldView.stopLoading() } catch (_: Throwable) {}
+                    try { oldView.clearHistory() } catch (_: Throwable) {}
+                    try { oldView.removeAllViews() } catch (_: Throwable) {}
+                    try { oldView.destroy() } catch (_: Throwable) {}
+                }
+
+                val freshWebView = WebView(this@MainActivity).apply {
+                    id = R.id.webView
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(0xFF0A0E17.toInt())
+                }
+                rootContainer?.addView(freshWebView, 0)
+                webView = freshWebView
+                baselineWebScale = 0f
+                softKeyboardWasOpen = false
+                configureWebView()
+                loadJoyOS()
+                Log.w("JoyOS", "WebView auto-recovered cleanly after render process gone (didCrash=$didCrash, count=$webViewCrashCount)")
+            } catch (e: Throwable) {
+                Log.e("JoyOS", "WebView auto-recovery error: ${e.message}", e)
+            } finally {
+                isRecoveringWebView = false
+            }
+        }, retryDelayMs)
+
+        return true
     }
 
     /**
@@ -2836,6 +3026,9 @@ class MainActivity : ComponentActivity() {
             return try {
                 val data = cacheFile.readBytes()
                 val mime = detectImageMime(data)
+                if ((now - cacheFile.lastModified()) > 24L * 3600L * 1000L) {
+                    try { cacheFile.setLastModified(now) } catch (_: Throwable) {}
+                }
                 tileRamCache.put(key, CachedTile(data, mime))
                 WebResourceResponse(mime, null, 200, "OK", headers, ByteArrayInputStream(data))
             } catch (_: Throwable) {
@@ -2849,12 +3042,18 @@ class MainActivity : ComponentActivity() {
             if (fetched != null) {
                 val (bytes, mime) = fetched
                 tileRamCache.put(key, CachedTile(bytes, mime))
+                val tmp = File(mapTileCacheDir, "$key.tmp")
                 try {
-                    val tmp = File(mapTileCacheDir, "$key.tmp")
                     tmp.writeBytes(bytes)
                     if (cacheFile.exists()) cacheFile.delete()
-                    tmp.renameTo(cacheFile)
-                } catch (_: Throwable) {}
+                    if (tmp.renameTo(cacheFile)) {
+                        scheduleMapTilePruneIfNeeded()
+                    } else {
+                        try { tmp.delete() } catch (_: Throwable) {}
+                    }
+                } catch (_: Throwable) {
+                    try { if (tmp.exists()) tmp.delete() } catch (_: Throwable) {}
+                }
                 return WebResourceResponse(mime, null, 200, "OK", headers, ByteArrayInputStream(bytes))
             }
         }
@@ -2871,6 +3070,91 @@ class MainActivity : ComponentActivity() {
             }
         }
         return null
+    }
+
+    private fun pruneMapTileDiskCacheSafe(): Long {
+        if (!mapTilePruneRunning.compareAndSet(false, true)) return 0L
+        return try {
+            val freed = JoyHardwareOptimizer.pruneMapTileDiskCache(mapTileCacheDir)
+            if (freed > 0L) {
+                Log.i("JoyOS", "Map tile disk cache pruned: freed ${freed / 1024L} KB (cap 150 MB LRU)")
+            }
+            freed
+        } catch (e: Throwable) {
+            Log.w("JoyOS", "Map tile disk cache prune warning: ${e.message}")
+            0L
+        } finally {
+            mapTilePruneRunning.set(false)
+        }
+    }
+
+    private fun scheduleMapTilePruneIfNeeded() {
+        val count = mapTileWriteCounter.incrementAndGet()
+        if (count % 64 == 0) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                pruneMapTileDiskCacheSafe()
+            }
+        }
+    }
+
+    private fun getMapTileCacheStatsJson(): String {
+        return try {
+            var bytes = 0L
+            var tileCount = 0
+            val dir = mapTileCacheDir
+            if (dir.exists() && dir.isDirectory) {
+                dir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".tile")) {
+                        bytes += f.length()
+                        tileCount++
+                    }
+                }
+            }
+            val mb = String.format(Locale.US, "%.1f", bytes.toDouble() / (1024.0 * 1024.0)).toDouble()
+            val maxMb = (JoyHardwareOptimizer.MAP_TILE_DISK_MAX_BYTES / (1024L * 1024L)).toInt()
+            val ramTiles = try { tileRamCache.snapshot().size } catch (_: Throwable) { 0 }
+            JSONObject().apply {
+                put("ok", true)
+                put("bytes", bytes)
+                put("mb", mb)
+                put("tileCount", tileCount)
+                put("maxMb", maxMb)
+                put("ramTiles", ramTiles)
+            }.toString()
+        } catch (_: Throwable) {
+            "{\"ok\":false,\"bytes\":0,\"mb\":0,\"tileCount\":0,\"maxMb\":150,\"ramTiles\":0}"
+        }
+    }
+
+    private fun clearMapTileCacheJson(): String {
+        return try {
+            try { tileRamCache.evictAll() } catch (_: Throwable) {}
+            var freedBytes = 0L
+            var deletedFiles = 0
+            val dir = mapTileCacheDir
+            if (dir.exists() && dir.isDirectory) {
+                dir.listFiles()?.forEach { f ->
+                    if (f.isFile) {
+                        val len = f.length()
+                        if (try { f.delete() } catch (_: Throwable) { false }) {
+                            freedBytes += len
+                            deletedFiles++
+                        }
+                    }
+                }
+            }
+            val freedKb = freedBytes / 1024L
+            val freedMb = String.format(Locale.US, "%.1f", freedBytes.toDouble() / (1024.0 * 1024.0)).toDouble()
+            JSONObject().apply {
+                put("ok", true)
+                put("freedBytes", freedBytes)
+                put("freedKb", freedKb)
+                put("freedMb", freedMb)
+                put("deletedFiles", deletedFiles)
+            }.toString()
+        } catch (e: Throwable) {
+            "{\"ok\":false,\"freedBytes\":0,\"freedKb\":0,\"freedMb\":0,\"deletedFiles\":0,\"error\":\"${e.message}\"}"
+        }
     }
 
     private fun isHotUpdateCompatible(htmlText: String): Boolean {

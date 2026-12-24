@@ -1,8 +1,9 @@
-# Versiones y prototipos anteriores (solo se conservan JoyOS v7 y v8)
+# Versiones y prototipos anteriores (archivados fuera de la raíz)
 /prototype_v[0-6]*.html
 /index.html
 /boot_joy.html
 /ajustes-joy.html
+/archive/local/
 
 # Capturas temporales de depuración
 /crop_*.png

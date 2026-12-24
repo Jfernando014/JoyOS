@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta id="joy-viewport-meta" name="viewport" content="width=1040, user-scalable=no" />
-  <!-- JOYOS_PROD_VER=1.1.16 -->
-  <title>JoyOS Production v1.1.16 — Chevrolet Joy</title>
+  <!-- JOYOS_PROD_VER=1.1.21 -->
+  <title>JoyOS Production v1.1.21 — Chevrolet Joy</title>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/leaflet.css">
   <script src="js/leaflet.js"></script>
@@ -7500,6 +7500,163 @@
     html.legacy-flex-gap .flex>[style*="display:none"]+* {
       margin-left: 0 !important;
     }
+
+    /* Free Mali-450 GPU relief: pause decorative animations in background, screensaver, and hidden views */
+    html.joy-bg-paused *,
+    html.joy-bg-paused *::before,
+    html.joy-bg-paused *::after {
+      animation-play-state: paused !important;
+    }
+
+    html.joy-screensaver-active .view *,
+    .view.hidden * {
+      animation-play-state: paused !important;
+    }
+
+    /* Optional AC8227L GPU Lite mode (100% reversible toggle in Settings -> Pantalla) */
+    html.perf-lite .glass,
+    html.perf-lite .glass-strong,
+    html.perf-lite .glass-soft,
+    html.perf-lite .top-bar,
+    html.perf-lite .dock-bar,
+    html.perf-lite .nav-pill,
+    html.perf-lite .aj-card,
+    html.perf-lite .aj-modal,
+    html.perf-lite .modal-card,
+    html.perf-lite .backdrop-blur-md,
+    html.perf-lite .backdrop-blur-lg,
+    html.perf-lite .backdrop-blur-xl,
+    html.perf-lite .backdrop-blur-2xl,
+    html.perf-lite .backdrop-blur-sm,
+    html.perf-lite .backdrop-blur {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
+    html.perf-lite.dark .glass,
+    html.perf-lite.dark .glass-strong,
+    html.perf-lite.dark .aj-card,
+    html.perf-lite.dark .modal-card {
+      background-color: rgba(15, 23, 42, 0.94) !important;
+    }
+
+    html.perf-lite:not(.dark) .glass,
+    html.perf-lite:not(.dark) .glass-strong,
+    html.perf-lite:not(.dark) .aj-card,
+    html.perf-lite:not(.dark) .modal-card {
+      background-color: rgba(248, 250, 252, 0.96) !important;
+    }
+
+    html.perf-lite .animate-pulse,
+    html.perf-lite .animate-bounce,
+    html.perf-lite .animate-ping {
+      animation: none !important;
+    }
+
+    html.perf-lite .shadow-2xl,
+    html.perf-lite .shadow-xl {
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28) !important;
+    }
+
+    /* Non-blocking Mini Floating HUD for SWC / hardware volume & media keys */
+    .joy-hw-hud {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      z-index: 95;
+      pointer-events: none;
+      opacity: 0;
+      display: flex;
+      align-items: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    html:not(.dark) .joy-hw-hud {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .joy-hw-hud.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .joy-hw-hud-ico {
+      margin-right: 8px;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .joy-hw-hud-bar {
+      width: 96px;
+      height: 6px;
+      margin-left: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      overflow: hidden;
+    }
+
+    .joy-hw-hud-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 90ms linear;
+    }
+
+    /* Trip Log Modal */
+    .trip-log-card {
+      width: 680px;
+      max-width: 92vw;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .trip-log-summary {
+      display: flex;
+      justify-content: space-between;
+      margin: 8px 0 10px 0;
+    }
+
+    .trip-log-stat {
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(148, 163, 184, 0.1);
+      border: 1px solid var(--line);
+      margin-right: 8px;
+    }
+
+    .trip-log-stat:last-child {
+      margin-right: 0;
+    }
+
+    .trip-log-list {
+      overflow-y: auto;
+      max-height: 250px;
+      margin-bottom: 10px;
+      padding-right: 4px;
+    }
+
+    .trip-log-row {
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: rgba(148, 163, 184, 0.07);
+      margin-bottom: 7px;
+    }
   </style>
 </head>
 
@@ -7805,7 +7962,7 @@
                 <h3 class="font-bold text-base text-white flex items-center gap-2">
                   Actualización JoyOS
                   <span id="ota-modal-tag"
-                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.16</span>
+                    class="text-xs px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono">v1.1.21</span>
                 </h3>
                 <p class="text-xs text-slate-400" id="ota-modal-subtitle">Nueva versión disponible desde GitHub</p>
               </div>
@@ -8738,7 +8895,10 @@
                   class="hidden ethereal-card rounded-2xl p-3.5 flex-col gap-2 text-xs tabular-nums">
                   <div class="flex items-center justify-between">
                     <span id="ck-fs-right-title" class="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">Energía y Desempeño</span>
-                    <button type="button" onclick="resetJoyPerfTimer(event)" class="pressable text-[10px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded bg-current/10">Reset</button>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="openTripHistoryModal(event)" class="pressable text-[10px] font-semibold text-[var(--accent)] px-1.5 py-0.5 rounded bg-current/10">Viajes</button>
+                      <button type="button" onclick="resetJoyPerfTimer(event)" class="pressable text-[10px] font-semibold text-[var(--mute)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded bg-current/10">Reset</button>
+                    </div>
                   </div>
                   <div class="flex items-center justify-between py-0.5 border-b border-[var(--line)]">
                     <span id="ck-fs-r2-lbl" class="text-[var(--mute)]">Batería</span>
@@ -11047,6 +11207,41 @@
       </main>
 
       <!-- ================================================================= -->
+      <!-- 2A-HUD. MINI HUD FLOTANTE PARA BOTONES FISICOS / TIMON (SWC)      -->
+      <!-- ================================================================= -->
+      <div id="joy-hw-hud" class="joy-hw-hud" aria-live="polite">
+        <span id="joy-hw-hud-ico" class="joy-hw-hud-ico">🔊</span>
+        <span id="joy-hw-hud-label">Volumen</span>
+        <div id="joy-hw-hud-bar" class="joy-hw-hud-bar hidden">
+          <div id="joy-hw-hud-fill" class="joy-hw-hud-fill"></div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 2A-TRIP. MODAL DE HISTORIAL DE VIAJES (TRIP LOG + COSTO COP)      -->
+      <!-- ================================================================= -->
+      <div id="trip-history-overlay" class="joy-sys-backdrop hidden"
+        onclick="if(event.target===this) closeTripHistoryModal()">
+        <div class="joy-sys-card trip-log-card" role="dialog" aria-modal="true" aria-labelledby="trip-log-title">
+          <div class="flex items-center justify-between">
+            <div>
+              <div id="trip-log-title" class="joy-sys-title">Historial de Viajes · Chevrolet Joy</div>
+              <div id="trip-log-sub" class="text-xs text-[var(--mute)]">Registro automático offline (máx. 60 trayectos)</div>
+            </div>
+            <button type="button" class="joy-sys-btn" onclick="closeTripHistoryModal()">Cerrar</button>
+          </div>
+          <div id="trip-log-summary" class="trip-log-summary"></div>
+          <div id="trip-log-active-box" class="text-xs text-[var(--mute)] mb-2"></div>
+          <div id="trip-log-list" class="trip-log-list"></div>
+          <div class="joy-sys-actions">
+            <button type="button" class="joy-sys-btn" onclick="saveCurrentTripManually()">Guardar viaje actual</button>
+            <button type="button" class="joy-sys-btn danger" onclick="clearTripHistoryConfirm()">Limpiar historial</button>
+            <button type="button" class="joy-sys-btn primary" onclick="closeTripHistoryModal()">Listo</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================= -->
       <!-- 2A. DIALOGOS DEL SISTEMA Y TECLADO PIN TACTIL (MODO VALET / OTA)  -->
       <!-- ================================================================= -->
       <div id="joy-sys-dialog" class="joy-sys-backdrop hidden"
@@ -11407,7 +11602,7 @@
   </div>
 
   <script>
-    const JOYOS_VERSION = '1.1.16';
+    const JOYOS_VERSION = '1.1.21';
     if (!Array.prototype.flatMap) {
       Array.prototype.flatMap = function (callback, thisArg) {
         return Array.prototype.concat.apply([], this.map(callback, thisArg));
@@ -11950,6 +12145,11 @@
       detectedCityLabel: '',
       insurance: 'Sin registrar',
       picoRestricted: false,
+      picoPhase: 'free',
+      picoLabel: 'Hoy puedes salir',
+      picoHolidayName: '',
+      picoStartLabel: '7:00 a. m.',
+      picoEndLabel: '8:00 p. m.',
       expiringAlert: false,
       soatDays: 0,
       rtmDays: 0,
@@ -11971,8 +12171,14 @@
         if (d !== null) r5State.rtmDays = d;
       }
       r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
-      if (r5State.plate && typeof computeRealPicoYPlaca === 'function') {
-        r5State.picoRestricted = !!computeRealPicoYPlaca(r5State.plate, r5State.city).restricted;
+      if (r5State.plate && typeof computeRealPicoYPlaca === 'function' && !r5State._simPicoOverride) {
+        const pico = computeRealPicoYPlaca(r5State.plate, r5State.city);
+        r5State.picoRestricted = !!pico.restricted;
+        r5State.picoPhase = pico.phase || 'free';
+        r5State.picoLabel = pico.label || 'Hoy puedes salir';
+        r5State.picoHolidayName = pico.holidayName || '';
+        r5State.picoStartLabel = pico.startLabel || '7:00 a. m.';
+        r5State.picoEndLabel = pico.endLabel || '8:00 p. m.';
       }
     }
     recomputeR5LegalStatus();
@@ -12010,8 +12216,15 @@
       pressureUnit: 'psi',   // 'psi' | 'bar'
       lowPsiAlert: 26,
       hotTempAlert: 105,
+      fuelPriceCopGal: 16000,
       speedLimitAlert: 100,  // Stored canonically in km/h
       speedAlertEnabled: true,
+      voltageGuardEnabled: true,
+      voltageAlert: '',      // '' | 'alt_low' | 'alt_high' | 'batt_low'
+      _altLowSinceMs: 0,
+      _altHighSinceMs: 0,
+      _battLowSinceMs: 0,
+      lastVoltWarnAt: 0,
       alertChimeEnabled: true,
       nightDimming: true,
       autoLightDimming: true,
@@ -12020,6 +12233,7 @@
       startupTab: 'home',    // 'home' | 'cockpit' | 'music' | 'map'
       bootAnimEnabled: true,
       largeText: false,
+      perfLiteMode: false,
       valetMode: false,
       valetPin: '1234',
       _valetUnlockedSession: false,
@@ -12312,6 +12526,10 @@
       const htmlEl = document.documentElement;
       if (htmlEl) {
         htmlEl.classList.toggle('large-text', !!state.largeText);
+        htmlEl.classList.toggle('perf-lite', !!state.perfLiteMode);
+      }
+      if (document.body) {
+        document.body.classList.toggle('perf-lite', !!state.perfLiteMode);
       }
       if (state.themeMode === 'auto') {
         state.theme = resolveEffectiveTheme();
@@ -12349,8 +12567,10 @@
           pressureUnit: state.pressureUnit,
           lowPsiAlert: state.lowPsiAlert,
           hotTempAlert: state.hotTempAlert,
+          fuelPriceCopGal: state.fuelPriceCopGal,
           speedLimitAlert: state.speedLimitAlert,
           speedAlertEnabled: state.speedAlertEnabled,
+          voltageGuardEnabled: state.voltageGuardEnabled,
           alertChimeEnabled: state.alertChimeEnabled,
           nightDimming: state.nightDimming,
           autoLightDimming: state.autoLightDimming,
@@ -12359,6 +12579,7 @@
           startupTab: state.startupTab,
           bootAnimEnabled: state.bootAnimEnabled,
           largeText: state.largeText,
+          perfLiteMode: state.perfLiteMode,
           fanMode: state.fanMode,
           fanTempThreshold: state.fanTempThreshold,
           fanContinuous: state.fanContinuous,
@@ -12398,6 +12619,7 @@
       setAjItemVal('pan', 'Brillo', state.brightness);
       setAjItemVal('pan', 'Atenuar de noche', !!state.nightDimming);
       setAjItemVal('pan', 'Tamaño de texto', state.largeText ? 1 : 0);
+      setAjItemVal('pan', 'Modo Fluidez AC8227L (GPU Lite)', !!state.perfLiteMode);
       setAjItemVal('pan', 'Animación de arranque', !!state.bootAnimEnabled);
       setAjItemVal('pan', 'Apagar pantalla tras', state.screenTimeout === '1m' ? 0 : (state.screenTimeout === 'never' ? 2 : 1));
       const stMap = { home: 0, cockpit: 1, music: 2, map: 3 };
@@ -12424,6 +12646,8 @@
       setAjItemVal('veh', 'Temperatura del motor sobre', state.hotTempAlert);
       setAjItemVal('veh', 'Activar alerta de velocidad', !!state.speedAlertEnabled);
       setAjItemVal('veh', 'Aviso de velocidad', state.speedLimitAlert);
+      setAjItemVal('veh', 'Precio gasolina (COP / gal)', state.fuelPriceCopGal || 16000);
+      setAjItemVal('veh', 'Guardián de alternador y batería', !!state.voltageGuardEnabled);
       setAjItemVal('veh', 'Timbre sonoro en alertas críticas', !!state.alertChimeEnabled);
 
       setAjItemVal('cond', 'Bloquear ajustes en movimiento', !!state.allowSpeedLock);
@@ -12459,8 +12683,10 @@
           if (p.pressureUnit === 'psi' || p.pressureUnit === 'bar') state.pressureUnit = p.pressureUnit;
           if (typeof p.lowPsiAlert === 'number') state.lowPsiAlert = p.lowPsiAlert;
           if (typeof p.hotTempAlert === 'number') state.hotTempAlert = p.hotTempAlert;
+          if (typeof p.fuelPriceCopGal === 'number' && p.fuelPriceCopGal >= 5000 && p.fuelPriceCopGal <= 50000) state.fuelPriceCopGal = Math.round(p.fuelPriceCopGal);
           if (typeof p.speedLimitAlert === 'number') state.speedLimitAlert = p.speedLimitAlert;
           if (typeof p.speedAlertEnabled === 'boolean') state.speedAlertEnabled = p.speedAlertEnabled;
+          if (typeof p.voltageGuardEnabled === 'boolean') state.voltageGuardEnabled = p.voltageGuardEnabled;
           if (typeof p.alertChimeEnabled === 'boolean') state.alertChimeEnabled = p.alertChimeEnabled;
           if (typeof p.nightDimming === 'boolean') state.nightDimming = p.nightDimming;
           if (typeof p.autoLightDimming === 'boolean') state.autoLightDimming = p.autoLightDimming;
@@ -12469,6 +12695,7 @@
           if (p.startupTab === 'home' || p.startupTab === 'cockpit' || p.startupTab === 'music' || p.startupTab === 'map') state.startupTab = p.startupTab;
           if (typeof p.bootAnimEnabled === 'boolean') state.bootAnimEnabled = p.bootAnimEnabled;
           if (typeof p.largeText === 'boolean') state.largeText = p.largeText;
+          if (typeof p.perfLiteMode === 'boolean') state.perfLiteMode = p.perfLiteMode;
           if (typeof p.fanMode === 'string') state.fanMode = p.fanMode;
           if (typeof p.fanTempThreshold === 'number') state.fanTempThreshold = p.fanTempThreshold;
           if (typeof p.fanContinuous === 'boolean') state.fanContinuous = p.fanContinuous;
@@ -12678,7 +12905,8 @@
       'joyos_v8_r5_vehicle',
       'joyos_v8_dsp_state',
       'joyos_v8_radio_presets',
-      'joyos_nav_state_v1'
+      'joyos_nav_state_v1',
+      'joyos_v1_trip_history'
     ];
 
     function buildJoyOsBackupBundle() {
@@ -12689,7 +12917,7 @@
       });
       return {
         app: 'JoyOS',
-        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.16',
+        version: typeof detectedJoyVer !== 'undefined' ? detectedJoyVer : '1.1.21',
         exportedAt: new Date().toISOString(),
         keys: data
       };
@@ -12724,6 +12952,7 @@
         pSaved.forEach(item => profiles.push(item));
       }
       loadMoreSettingsPrefs();
+      if (typeof loadTripHistory === 'function') loadTripHistory();
       renderMoreSettings();
       renderProfilesUI();
       renderAll();
@@ -12834,8 +13063,14 @@
           state.pressureUnit = 'psi';
           state.lowPsiAlert = 26;
           state.hotTempAlert = 105;
+          state.fuelPriceCopGal = 16000;
           state.speedLimitAlert = 100;
           state.speedAlertEnabled = true;
+          state.voltageGuardEnabled = true;
+          state.voltageAlert = '';
+          state._altLowSinceMs = 0;
+          state._altHighSinceMs = 0;
+          state._battLowSinceMs = 0;
           state.alertChimeEnabled = true;
           state.nightDimming = true;
           state.autoLightDimming = true;
@@ -12845,6 +13080,7 @@
           state.startupTab = 'home';
           state.bootAnimEnabled = true;
           state.largeText = false;
+          state.perfLiteMode = false;
           state.fanMode = 'auto';
           state.fanTempThreshold = 65;
           state.fanContinuous = true;
@@ -13234,22 +13470,27 @@
       }
 
       recomputeR5LegalStatus();
+      enqueueNotification(buildHomeLegalNoticePayload(true));
+    }
+
+    function buildHomeLegalNoticePayload(skipIfActive) {
       if (r5State.picoRestricted) {
-        enqueueNotification({
+        return {
           dedupKey: 'home_legal_notice',
-          skipIfActive: true,
+          skipIfActive: !!skipIfActive,
           type: 'pico',
           title: 'No puedes salir · Pico y Placa (' + (r5State.city || 'Colombia') + ')',
           plate: r5State.plate,
-          tag: r5State.expiringAlert ? ('SOAT ' + r5State.soatDays + 'd') : 'Ver Estado Legal',
+          tag: r5State.expiringAlert ? ('SOAT ' + r5State.soatDays + 'd') : ('Vigente hasta las ' + (r5State.picoEndLabel || '8:00 p. m.')),
           dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0 animate-pulse',
           tagClass: 'font-semibold text-amber-500',
           redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
-        });
-      } else if (r5State.expiringAlert) {
-        enqueueNotification({
+        };
+      }
+      if (r5State.expiringAlert) {
+        return {
           dedupKey: 'home_legal_notice',
-          skipIfActive: true,
+          skipIfActive: !!skipIfActive,
           type: 'soat',
           title: 'Alerta SOAT por vencer',
           plate: r5State.plate,
@@ -13257,20 +13498,58 @@
           dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0 animate-pulse',
           tagClass: 'font-semibold text-amber-500',
           redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
-        });
-      } else {
-        enqueueNotification({
-          dedupKey: 'home_legal_notice',
-          skipIfActive: true,
-          type: 'pico',
-          title: 'Hoy puedes salir',
-          plate: r5State.plate,
-          tag: state.sensorWaitMode ? 'Modo GPS activo' : 'Pico y Placa libre',
-          dotClass: 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
-          tagClass: 'text-[var(--mute)]',
-          redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
-        });
+        };
       }
+      if (r5State.picoPhase === 'holiday') {
+        return {
+          dedupKey: 'home_legal_notice',
+          skipIfActive: !!skipIfActive,
+          type: 'pico',
+          title: 'Festivo · Hoy puedes salir',
+          plate: r5State.plate,
+          tag: (r5State.picoHolidayName ? (r5State.picoHolidayName + ' · ') : '') + 'Sin Pico y Placa',
+          dotClass: 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
+          tagClass: 'font-semibold text-emerald-400',
+          redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
+        };
+      }
+      if (r5State.picoPhase === 'before_window') {
+        return {
+          dedupKey: 'home_legal_notice',
+          skipIfActive: !!skipIfActive,
+          type: 'pico',
+          title: 'Puedes salir ahora',
+          plate: r5State.plate,
+          tag: 'Pico y Placa inicia ' + (r5State.picoStartLabel || '7:00 a. m.'),
+          dotClass: 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
+          tagClass: 'font-semibold text-emerald-400',
+          redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
+        };
+      }
+      if (r5State.picoPhase === 'after_window') {
+        return {
+          dedupKey: 'home_legal_notice',
+          skipIfActive: !!skipIfActive,
+          type: 'pico',
+          title: 'Ya puedes salir',
+          plate: r5State.plate,
+          tag: 'Pico y Placa terminó ' + (r5State.picoEndLabel || '8:00 p. m.'),
+          dotClass: 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
+          tagClass: 'font-semibold text-emerald-400',
+          redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
+        };
+      }
+      return {
+        dedupKey: 'home_legal_notice',
+        skipIfActive: !!skipIfActive,
+        type: 'pico',
+        title: 'Hoy puedes salir',
+        plate: r5State.plate,
+        tag: state.sensorWaitMode ? 'Modo GPS activo' : 'Pico y Placa libre',
+        dotClass: 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
+        tagClass: 'text-[var(--mute)]',
+        redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
+      };
     }
 
     function dismissHomeNotice() {
@@ -13281,7 +13560,9 @@
     }
 
     function togglePicoPlacaSim(showBanner = false) {
+      r5State._simPicoOverride = true;
       r5State.picoRestricted = !r5State.picoRestricted;
+      r5State.picoPhase = r5State.picoRestricted ? 'active' : 'free';
       renderAll();
       showHomeFloatingNotice(showBanner);
     }
@@ -14006,7 +14287,7 @@
         const cEl = document.getElementById('r5-input-city');
         if (cEl) cEl.value = cityName;
         if (r5State.plate) {
-          r5State.picoRestricted = computeRealPicoYPlaca(r5State.plate, r5State.city).restricted;
+          recomputeR5LegalStatus();
         }
         safeSetStorage('joyos_v8_r5_vehicle', r5State);
         if (typeof syncRadioPresetsToCity === 'function') {
@@ -14104,67 +14385,209 @@
       showJoyToast('Abriendo ' + label + ' (requiere captcha manual del portal oficial)');
     }
 
-    function computeRealPicoYPlaca(plate, city) {
+    function getGregorianEasterSunday(year) {
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const monthIdx = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, monthIdx, day);
+    }
+
+    function getColombiaHolidaysForYear(year) {
+      const cache = window._coHolidayYearCache || (window._coHolidayYearCache = {});
+      if (cache[year]) return cache[year];
+      const map = {};
+      function putDate(dt, name) {
+        if (dt.getFullYear() !== year) return;
+        const key = String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+        map[key] = name;
+      }
+      function putEmiliani(monthIdx, day, name) {
+        const dt = new Date(year, monthIdx, day);
+        const dow = dt.getDay();
+        const add = dow === 1 ? 0 : (dow === 0 ? 1 : (8 - dow));
+        putDate(new Date(year, monthIdx, day + add), name);
+      }
+      // 6 festivos fijos nacionales
+      putDate(new Date(year, 0, 1), 'Año Nuevo');
+      putDate(new Date(year, 4, 1), 'Día del Trabajo');
+      putDate(new Date(year, 6, 20), 'Independencia');
+      putDate(new Date(year, 7, 7), 'Batalla de Boyacá');
+      putDate(new Date(year, 11, 8), 'Inmaculada Concepción');
+      putDate(new Date(year, 11, 25), 'Navidad');
+      // 7 festivos Ley Emiliani (trasladados al lunes siguiente)
+      putEmiliani(0, 6, 'Reyes Magos');
+      putEmiliani(2, 19, 'San José');
+      putEmiliani(5, 29, 'San Pedro y San Pablo');
+      putEmiliani(7, 15, 'Asunción de la Virgen');
+      putEmiliani(9, 12, 'Día de la Raza');
+      putEmiliani(10, 1, 'Todos los Santos');
+      putEmiliani(10, 11, 'Independencia de Cartagena');
+      // 5 festivos relativos a Pascua (Semana Santa + lunes Emiliani)
+      const easter = getGregorianEasterSunday(year);
+      const ey = easter.getFullYear();
+      const em = easter.getMonth();
+      const ed = easter.getDate();
+      putDate(new Date(ey, em, ed - 3), 'Jueves Santo');
+      putDate(new Date(ey, em, ed - 2), 'Viernes Santo');
+      putDate(new Date(ey, em, ed + 43), 'Ascensión del Señor');
+      putDate(new Date(ey, em, ed + 64), 'Corpus Christi');
+      putDate(new Date(ey, em, ed + 71), 'Sagrado Corazón');
+
+      cache[year] = map;
+      return map;
+    }
+
+    function getColombiaHolidayName(dateObj) {
+      if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return '';
+      const map = getColombiaHolidaysForYear(dateObj.getFullYear());
+      const key = String(dateObj.getMonth() + 1).padStart(2, '0') + '-' + String(dateObj.getDate()).padStart(2, '0');
+      return map[key] || '';
+    }
+
+    function getPicoYPlacaSchedule(cLower) {
+      if (cLower.indexOf('bogot') !== -1) {
+        return {
+          startMin: 6 * 60,
+          endMin: 21 * 60,
+          startLabel: '6:00 a. m.',
+          endLabel: '9:00 p. m.',
+          windowLabel: '6am–9pm'
+        };
+      }
+      // Popayán Decreto No. 20261000000355 y referencia general: 7:00 a. m. a 8:00 p. m.
+      return {
+        startMin: 7 * 60,
+        endMin: 20 * 60,
+        startLabel: '7:00 a. m.',
+        endLabel: '8:00 p. m.',
+        windowLabel: '7am–8pm'
+      };
+    }
+
+    function buildTimedPicoResult(isDayRestricted, restrictedList, now, sched, activeSuffix) {
+      if (!isDayRestricted) {
+        return {
+          restricted: false,
+          restrictedToday: false,
+          phase: 'free',
+          label: 'Hoy puedes salir',
+          digits: restrictedList,
+          windowLabel: sched.windowLabel,
+          startLabel: sched.startLabel,
+          endLabel: sched.endLabel
+        };
+      }
+      const curMin = now.getHours() * 60 + now.getMinutes();
+      if (curMin < sched.startMin) {
+        return {
+          restricted: false,
+          restrictedToday: true,
+          phase: 'before_window',
+          label: 'Libre hasta las ' + sched.startLabel,
+          digits: restrictedList,
+          windowLabel: sched.windowLabel,
+          startLabel: sched.startLabel,
+          endLabel: sched.endLabel
+        };
+      }
+      if (curMin >= sched.endMin) {
+        return {
+          restricted: false,
+          restrictedToday: true,
+          phase: 'after_window',
+          label: 'Libre · Terminó a las ' + sched.endLabel,
+          digits: restrictedList,
+          windowLabel: sched.windowLabel,
+          startLabel: sched.startLabel,
+          endLabel: sched.endLabel
+        };
+      }
+      return {
+        restricted: true,
+        restrictedToday: true,
+        phase: 'active',
+        label: 'Restringido ' + (activeSuffix ? (activeSuffix + ' · ') : '') + 'hasta ' + sched.endLabel,
+        digits: restrictedList,
+        windowLabel: sched.windowLabel,
+        startLabel: sched.startLabel,
+        endLabel: sched.endLabel
+      };
+    }
+
+    function computeRealPicoYPlaca(plate, city, refDate) {
       if (!plate || plate.trim().length < 3) {
-        return { restricted: false, label: 'Sin placa registrada', digits: [] };
+        return { restricted: false, restrictedToday: false, phase: 'free', label: 'Sin placa registrada', digits: [] };
       }
       const digits = plate.replace(/[^0-9]/g, '');
       if (!digits) {
-        return { restricted: false, label: 'Formato sin dígitos', digits: [] };
+        return { restricted: false, restrictedToday: false, phase: 'free', label: 'Formato sin dígitos', digits: [] };
       }
       const lastDigit = parseInt(digits[digits.length - 1], 10);
       if (isNaN(lastDigit)) {
-        return { restricted: false, label: 'Placa inválida', digits: [] };
+        return { restricted: false, restrictedToday: false, phase: 'free', label: 'Placa inválida', digits: [] };
       }
 
-      const now = getTrustedNow();
+      const now = (refDate instanceof Date && !isNaN(refDate.getTime())) ? refDate : getTrustedNow();
       const dow = now.getDay(); // 0=Dom, 1=Lun..5=Vie, 6=Sab
       const dateNum = now.getDate();
       const c = normalizeColombiaCityName(city) || (city || 'Bogotá');
       const cLower = c.toLowerCase();
+      const sched = getPicoYPlacaSchedule(cLower);
 
       const freeCities = ['barranquilla', 'cartagena', 'santa marta', 'neiva', 'montería', 'valledupar', 'sincelejo', 'florencia', 'yopal', 'quibdó', 'riohacha', 'arauca', 'mocoa', 'leticia', 'otra ciudad'];
       if (freeCities.some(fc => cLower.indexOf(fc.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) !== -1) ||
         freeCities.some(fc => cLower.indexOf(fc) !== -1)) {
-        return { restricted: false, label: 'Sin Pico y Placa particular', digits: [] };
+        return { restricted: false, restrictedToday: false, phase: 'free', label: 'Sin Pico y Placa particular', digits: [] };
       }
 
       if (dow === 0 || dow === 6) {
-        return { restricted: false, label: 'Fin de semana · Libre', digits: [] };
+        return { restricted: false, restrictedToday: false, phase: 'free', holidayName: '', label: 'Fin de semana · Libre', digits: [] };
+      }
+
+      const holidayName = getColombiaHolidayName(now);
+      if (holidayName) {
+        return {
+          restricted: false,
+          restrictedToday: false,
+          phase: 'holiday',
+          holidayName: holidayName,
+          label: 'Festivo (' + holidayName + ') · Libre',
+          digits: []
+        };
       }
 
       if (cLower.indexOf('popay') !== -1) {
-        // Popayán Decreto No. 20261000000355 (Lunes-Viernes 7am-8pm)
+        // Popayán Decreto No. 20261000000355 (Lunes-Viernes 7:00 a. m. – 8:00 p. m.)
         const popayanMap = { 1: [9, 0], 2: [1, 2], 3: [3, 4], 4: [5, 6], 5: [7, 8] };
         const restrictedList = popayanMap[dow] || [];
-        const isRest = restrictedList.indexOf(lastDigit) !== -1;
-        return {
-          restricted: isRest,
-          label: isRest ? ('Restringido (' + restrictedList.join(' y ') + ')') : 'Hoy puedes salir',
-          digits: restrictedList
-        };
+        const isDayRest = restrictedList.indexOf(lastDigit) !== -1;
+        return buildTimedPicoResult(isDayRest, restrictedList, now, sched, '(' + restrictedList.join(' y ') + ')');
       }
 
       if (cLower.indexOf('bogot') !== -1) {
+        // Bogotá (Lunes-Viernes 6:00 a. m. – 9:00 p. m.)
         const isOddDay = (dateNum % 2) === 1;
         const restrictedList = isOddDay ? [6, 7, 8, 9, 0] : [1, 2, 3, 4, 5];
-        const isRest = restrictedList.indexOf(lastDigit) !== -1;
-        return {
-          restricted: isRest,
-          label: isRest ? ('Restringido día ' + (isOddDay ? 'impar' : 'par')) : 'Hoy puedes salir',
-          digits: restrictedList
-        };
+        const isDayRest = restrictedList.indexOf(lastDigit) !== -1;
+        return buildTimedPicoResult(isDayRest, restrictedList, now, sched, 'día ' + (isOddDay ? 'impar' : 'par'));
       }
 
-      // Referencia estándar ciudades principales (2 dígitos/día hábil, sujeto a decreto municipal)
+      // Referencia estándar ciudades principales (2 dígitos/día hábil, 7:00 a. m. – 8:00 p. m.)
       const stdMap = { 1: [5, 8], 2: [1, 4], 3: [2, 0], 4: [3, 6], 5: [7, 9] };
       const restrictedList = stdMap[dow] || [];
-      const isRest = restrictedList.indexOf(lastDigit) !== -1;
-      return {
-        restricted: isRest,
-        label: isRest ? ('Restringido (' + restrictedList.join(' y ') + ')') : 'Hoy puedes salir',
-        digits: restrictedList
-      };
+      const isDayRest = restrictedList.indexOf(lastDigit) !== -1;
+      return buildTimedPicoResult(isDayRest, restrictedList, now, sched, '(' + restrictedList.join(' y ') + ')');
     }
 
     function adjustR5Field(field, delta) {
@@ -14258,8 +14681,14 @@
         r5State.city = cEl.value;
         r5State.cityAutoGps = false;
       }
+      r5State._simPicoOverride = false;
       const picoStatus = computeRealPicoYPlaca(r5State.plate, r5State.city);
       r5State.picoRestricted = !!picoStatus.restricted;
+      r5State.picoPhase = picoStatus.phase || 'free';
+      r5State.picoLabel = picoStatus.label || 'Hoy puedes salir';
+      r5State.picoHolidayName = picoStatus.holidayName || '';
+      r5State.picoStartLabel = picoStatus.startLabel || '7:00 a. m.';
+      r5State.picoEndLabel = picoStatus.endLabel || '8:00 p. m.';
       r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
       const badge = document.getElementById('r5-sync-status-badge');
@@ -14314,8 +14743,14 @@
         r5State.insurer = iEl.value.trim();
         r5State.insurance = r5State.insurer;
       }
+      r5State._simPicoOverride = false;
       const picoStatus = computeRealPicoYPlaca(r5State.plate, r5State.city);
       r5State.picoRestricted = !!picoStatus.restricted;
+      r5State.picoPhase = picoStatus.phase || 'free';
+      r5State.picoLabel = picoStatus.label || 'Hoy puedes salir';
+      r5State.picoHolidayName = picoStatus.holidayName || '';
+      r5State.picoStartLabel = picoStatus.startLabel || '7:00 a. m.';
+      r5State.picoEndLabel = picoStatus.endLabel || '8:00 p. m.';
       r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
 
@@ -14354,6 +14789,7 @@
 
     function openScreensaver() {
       state.screensaverActive = true;
+      if (document.documentElement) document.documentElement.classList.add('joy-screensaver-active');
       const ov = document.getElementById('screensaver-overlay');
       if (ov) {
         ov.classList.remove('hidden');
@@ -14366,6 +14802,7 @@
 
     function closeScreensaver() {
       state.screensaverActive = false;
+      if (document.documentElement) document.documentElement.classList.remove('joy-screensaver-active');
       const ov = document.getElementById('screensaver-overlay');
       if (ov) {
         ov.classList.add('hidden');
@@ -14378,6 +14815,7 @@
       const box = document.getElementById('ss-drift-box');
       if (box) box.style.transform = 'translate(0px, 0px)';
       scheduleIdleScreensaver();
+      if (typeof updateHardwareStatus === 'function') updateHardwareStatus(false);
     }
 
     function cycleScreensaverBg(idx) {
@@ -16362,6 +16800,7 @@
           { t: 'tog', l: 'Atenuar de noche', d: 'Reduce el brillo suavemente entre 7:00 p. m. y 6:00 a. m.', v: true },
           { h: 'Legibilidad y Reposo' },
           { t: 'seg', l: 'Tamaño de texto', o: ['Normal', 'Grande'], v: 0 },
+          { t: 'tog', l: 'Modo Fluidez AC8227L (GPU Lite)', v: false, d: 'Desactiva desenfoques blur y brillos pesados para máximos FPS en Mali-450' },
           { t: 'tog', l: 'Animación de arranque', v: true },
           { t: 'seg', l: 'Apagar pantalla tras', o: ['1 min', '5 min', 'Nunca'], v: 1, d: 'Activa salvapantallas por inactividad y mantiene o libera bloqueo de pantalla' },
           { t: 'act', l: 'Activar salvapantallas ahora', b: 'Activar', d: 'Inicia ahora la pantalla de reposo con reloj, clima y música' },
@@ -16425,13 +16864,16 @@
           { t: 'rng', l: 'Temperatura del motor sobre', min: 95, max: 118, v: 105, u: ' °C' },
           { t: 'tog', l: 'Activar alerta de velocidad', v: true, d: 'Notifica cuando superas el límite configurado' },
           { t: 'rng', l: 'Aviso de velocidad', min: 40, max: 160, v: 100, u: ' km/h' },
+          { t: 'tog', l: 'Guardián de alternador y batería', v: true, d: 'Alerta voltaje <13.0V o >15.0V en marcha y batería baja <11.8V apagado' },
           { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Emite tono acústico en sobrecalentamiento, llanta baja o exceso' },
           { h: 'Sensores, Odómetro y R5' },
           { t: 'info', l: 'Adaptador OBD2', v: 'Sin conexión OBD2' },
           { t: 'act', l: 'Chequeo OBD2 Pre-Viaje (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
           { t: 'info', l: 'Sensores de llantas', v: 'Sin receptor TPMS' },
           { t: 'info', l: 'Trip actual (Odómetro parcial)', v: '0,0 km' },
-          { t: 'act', l: 'Reiniciar Trip parcial', b: 'Reiniciar', d: 'Pone en cero el recorrido parcial del viaje actual' },
+          { t: 'act', l: 'Historial de viajes (Trip Log)', b: 'Ver', d: 'Registro automático offline de trayectos, vel. máx, temp. motor y costo COP' },
+          { t: 'rng', l: 'Precio gasolina (COP / gal)', min: 10000, max: 25000, step: 200, v: 16000, u: ' COP', d: 'Tarifa de combustible para estimar el costo de cada trayecto' },
+          { t: 'act', l: 'Reiniciar Trip parcial', b: 'Reiniciar', d: 'Guarda el viaje si supera 0,5 km y pone en cero el recorrido parcial' },
           { t: 'act', l: 'Vincular escáner OBD2', b: 'Vincular' },
           { t: 'act', l: 'Reconectar escáner OBD2 y TPMS USB', b: 'Reconectar' },
           { t: 'act', l: 'Documentos R5 y Pico y Placa', b: 'Ver', d: 'Acceso rápido a SOAT, Tecnomecánica y placa' }
@@ -16494,13 +16936,15 @@
           { t: 'info', l: 'Versión de Android', v: '8.1.0 (API 27 / Oreo)' },
           { t: 'info', l: 'Memoria RAM (Uso / Total)', v: 'Calculando...' },
           { t: 'info', l: 'Almacenamiento Interno', v: 'Calculando...' },
+          { t: 'info', l: 'Caché de mapas offline', v: 'Calculando...' },
           { t: 'info', l: 'Plataforma del sistema', v: 'MediaTek AC8227L' },
           { t: 'info', l: 'Protocolo CAN / Telemetría', v: 'OBD2 BLE/SPP + USB TPMS + GPS' },
           { t: 'info', l: 'Número de versión del sistema', v: 'WJ_2024.03.12.09_2234' },
           { t: 'info', l: 'Versión mcu', v: 'CVD1810-WJ_23.11.27_339 (cm69)' },
           { t: 'info', l: 'Resolution info', v: '1280*720_YT090IBNK12018-A12' },
           { h: 'Mantenimiento del Sistema' },
-          { t: 'act', l: 'Liberar RAM', b: 'Liberar' },
+          { t: 'act', l: 'Liberar RAM', b: 'Liberar', d: 'Libera apps secundarias protegiendo servicios OEM (BT, Radio FM, CAN y navegación)' },
+          { t: 'act', l: 'Limpiar caché de mapas', b: 'Limpiar', d: 'Libera tiles offline guardados (tope automático 150 MB LRU)' },
           { t: 'act', l: 'Limpiar caché de JoyOS', b: 'Limpiar', d: 'Limpia caché temporal de WebView y mapas (conserva tus ajustes)' },
           { t: 'act', l: 'Reiniciar sistema', b: 'Reiniciar', cls: 'danger' }
         ]
@@ -16520,6 +16964,19 @@
         item.v = val;
         if (desc !== undefined) item.d = desc;
       }
+    }
+
+    function refreshMapTileCacheReadout() {
+      if (!window.AndroidBridge || typeof window.AndroidBridge.getMapTileCacheStats !== 'function') return;
+      try {
+        const mc = JSON.parse(window.AndroidBridge.getMapTileCacheStats() || '{}');
+        if (mc && mc.ok) {
+          const mbVal = typeof mc.mb === 'number' ? mc.mb.toFixed(1).replace('.', ',') : '0,0';
+          const maxMb = typeof mc.maxMb === 'number' ? mc.maxMb : 150;
+          const tiles = typeof mc.tileCount === 'number' ? mc.tileCount : 0;
+          setAjCatInfo('info_hw', 'Caché de mapas offline', `${mbVal} MB / ${maxMb} MB (${tiles} tiles)`);
+        }
+      } catch (e) { }
     }
 
     function applyNativeHardwareJsonToInfo(data) {
@@ -16885,6 +17342,16 @@
           toCanonical: (dispVal) => Math.min(x.max, Math.max(x.min, Math.round(dispVal)))
         };
       }
+      if (x.l === 'Precio gasolina (COP / gal)') {
+        const canonical = Math.min(x.max, Math.max(x.min, Math.round(Number(x.v) || 16000)));
+        return {
+          min: x.min,
+          max: x.max,
+          val: canonical,
+          label: '$' + String(canonical).replace(/\B(?=(\d{3})+(?!\d))/g, '.'),
+          toCanonical: (dispVal) => Math.min(x.max, Math.max(x.min, Math.round(Number(dispVal) || 16000)))
+        };
+      }
       return {
         min: x.min,
         max: x.max,
@@ -16899,7 +17366,8 @@
       if (x.t === 'tog') return `<button class="aj-sw" role="switch" aria-checked="${x.v}" aria-label="${x.l}" data-a="t"></button>`;
       if (x.t === 'rng') {
         const rm = getAjRangeMeta(x);
-        return `<div class="aj-rg"><input type="range" min="${rm.min}" max="${rm.max}" value="${rm.val}" aria-label="${x.l}" data-a="r"><span class="aj-v">${rm.label}</span></div>`;
+        const stepAttr = x.step ? ` step="${x.step}"` : '';
+        return `<div class="aj-rg"><input type="range" min="${rm.min}" max="${rm.max}"${stepAttr} value="${rm.val}" aria-label="${x.l}" data-a="r"><span class="aj-v">${rm.label}</span></div>`;
       }
       if (x.t === 'info') {
         const txt = String(x.v || '');
@@ -17105,6 +17573,9 @@
             state.nightDimming = x.v;
           } else if (x.l === 'Animación de arranque') {
             state.bootAnimEnabled = x.v;
+          } else if (x.l === 'Modo Fluidez AC8227L (GPU Lite)') {
+            state.perfLiteMode = x.v;
+            showJoyToast('Modo GPU Lite', x.v ? 'Activado: menos blurs y máximos FPS en AC8227L' : 'Desactivado: efectos visuales completos restaurados', 'ok');
           } else if (x.l === 'Bluetooth') {
             let btDoneSync = !window.AndroidBridge;
             if (window.AndroidBridge && typeof window.AndroidBridge.setBluetoothPower === 'function') {
@@ -17161,6 +17632,14 @@
             state.btAutoPlay = x.v;
           } else if (x.l === 'Activar alerta de velocidad') {
             state.speedAlertEnabled = x.v;
+          } else if (x.l === 'Guardián de alternador y batería') {
+            state.voltageGuardEnabled = x.v;
+            if (!x.v) {
+              state.voltageAlert = '';
+              state._altLowSinceMs = 0;
+              state._altHighSinceMs = 0;
+              state._battLowSinceMs = 0;
+            }
           } else if (x.l === 'Timbre sonoro en alertas críticas') {
             state.alertChimeEnabled = x.v;
             if (x.v) playAlertChime('ok');
@@ -17392,6 +17871,7 @@
               msg: '¿Poner en cero el odómetro parcial del viaje actual?',
               confirmLabel: 'Reiniciar',
               onConfirm: () => {
+                if (typeof finalizeActiveTrip === 'function') finalizeActiveTrip('manual_reset', Date.now());
                 state.tripKm = 0;
                 if (window.AndroidBridge && typeof window.AndroidBridge.resetTripOdometer === 'function') {
                   try { window.AndroidBridge.resetTripOdometer(); } catch (e) { }
@@ -17402,6 +17882,10 @@
                 showJoyToast('Trip reiniciado', 'Odómetro parcial en 0,0', 'ok');
               }
             });
+            return;
+          }
+          if (x.l === 'Historial de viajes (Trip Log)') {
+            openTripHistoryModal();
             return;
           }
           if (x.l.includes('Documentos R5')) {
@@ -17428,6 +17912,24 @@
             factoryResetJoyOsPrefs();
             return;
           }
+          if (x.l === 'Limpiar caché de mapas') {
+            b.textContent = 'Limpiando...';
+            if (window.AndroidBridge && typeof window.AndroidBridge.clearMapTileCache === 'function') {
+              try {
+                const res = JSON.parse(window.AndroidBridge.clearMapTileCache() || '{}');
+                const freedMb = typeof res.freedMb === 'number' ? res.freedMb : 0;
+                const freedKb = typeof res.freedKb === 'number' ? res.freedKb : 0;
+                const freedLabel = freedMb >= 1 ? (freedMb.toFixed(1).replace('.', ',') + ' MB') : (freedKb + ' KB');
+                showJoyToast('Caché de mapas liberado', res.ok ? `Se liberaron ${freedLabel} de tiles offline` : 'Limpieza completada', 'ok');
+                refreshMapTileCacheReadout();
+                if (state.settingsSubView === 'more' && !_ajRangeDragging) patchMoreSettingsValuesInPlace();
+              } catch (e) { }
+            } else {
+              showJoyToast('Caché de mapas limpio', 'Tiles temporales liberados (ajustes intactos)', 'ok');
+            }
+            setTimeout(() => { if (b) b.textContent = x.b; }, 1400);
+            return;
+          }
           if (x.l === 'Limpiar caché de JoyOS') {
             b.textContent = 'Limpiando...';
             if (window.AndroidBridge && typeof window.AndroidBridge.clearAppCache === 'function') {
@@ -17435,6 +17937,8 @@
                 const res = JSON.parse(window.AndroidBridge.clearAppCache() || '{}');
                 const kb = res.freedKb !== undefined ? res.freedKb : (res.clearedKb || 0);
                 showJoyToast('Caché liberado', res.ok ? `Se liberaron ${kb} KB de caché temporal` : 'Limpieza completada', 'ok');
+                refreshMapTileCacheReadout();
+                if (state.settingsSubView === 'more' && !_ajRangeDragging) patchMoreSettingsValuesInPlace();
               } catch (e) { }
             } else {
               showJoyToast('Caché limpiado', 'Archivos temporales liberados (ajustes intactos)', 'ok');
@@ -17524,13 +18028,18 @@
             renderAll();
           } else if (x.l === 'Aviso de velocidad') {
             state.speedLimitAlert = canonical;
+          } else if (x.l === 'Precio gasolina (COP / gal)') {
+            state.fuelPriceCopGal = canonical;
           }
           saveMoreSettingsPrefs();
         }
       });
 
-      updateMoreSystemReadouts();
-      renderMoreSettings();
+      // Cold-boot optimization: defer heavy Settings DOM build until Settings -> Más Ajustes is actually opened
+      if (state.tab === 'settings' && state.settingsSubView === 'more') {
+        updateMoreSystemReadouts();
+        renderMoreSettings();
+      }
     }
 
     /* ======================================================================= */
@@ -17838,10 +18347,17 @@
         }, 3200);
       }
 
+      if (typeof refreshMapTileCacheReadout === 'function') {
+        refreshMapTileCacheReadout();
+      }
+
       if (typeof enqueueNotification === 'function') {
+        const cacheExtra = (!report.isPreview && typeof report.cacheFreedKb === 'number' && report.cacheFreedKb > 0)
+          ? (' · Caché podado: ' + report.cacheFreedKb + ' KB')
+          : '';
         const tagMsg = report.isPreview
           ? report.summary
-          : (`${report.summary || 'Sistema optimizado'} · RAM liberada: ${report.ramFreedMb} MB`);
+          : (`${report.summary || 'Sistema optimizado'} · RAM liberada: ${report.ramFreedMb} MB${cacheExtra}`);
         enqueueNotification({
           type: 'info',
           dotClass: isRootMode ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399] shrink-0 animate-pulse' : 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_12px_#22d3ee] shrink-0',
@@ -21164,6 +21680,31 @@
       });
     }
 
+    let _joyHwHudTimer = null;
+    function showHardwareMiniHud(icon, label, pct) {
+      const hud = document.getElementById('joy-hw-hud');
+      const icoEl = document.getElementById('joy-hw-hud-ico');
+      const lblEl = document.getElementById('joy-hw-hud-label');
+      const barEl = document.getElementById('joy-hw-hud-bar');
+      const fillEl = document.getElementById('joy-hw-hud-fill');
+      if (!hud || !lblEl) return;
+      if (icoEl) icoEl.textContent = icon || '🔊';
+      lblEl.textContent = label || '';
+      if (barEl && fillEl) {
+        if (typeof pct === 'number' && !isNaN(pct)) {
+          barEl.classList.remove('hidden');
+          fillEl.style.width = Math.max(0, Math.min(100, Math.round(pct))) + '%';
+        } else {
+          barEl.classList.add('hidden');
+        }
+      }
+      hud.classList.add('show');
+      if (_joyHwHudTimer) clearTimeout(_joyHwHudTimer);
+      _joyHwHudTimer = setTimeout(function () {
+        hud.classList.remove('show');
+      }, 2100);
+    }
+
     window.onHardwareVolumeChanged = function (hwVol) {
       if (typeof hwVol !== 'number' || isNaN(hwVol)) return;
       const clamped = Math.max(0, Math.min(30, Math.round(hwVol)));
@@ -21172,12 +21713,301 @@
       state.muted = clamped === 0;
       if (clamped > 0) state.prevVolBeforeMute = clamped;
       renderAll();
+      showHardwareMiniHud(state.muted ? '🔇' : '🔊', state.muted ? 'Silenciado' : ('Volumen ' + state.vol + ' / 30'), (state.vol / 30) * 100);
       enqueueNotification({
         type: 'volume',
         vol: state.vol,
         title: state.muted ? 'Silenciado' : 'Volumen'
       });
     };
+
+    window.onHardwareKeyEvent = function (ev) {
+      if (!ev || typeof ev !== 'object') return;
+      if (ev.type === 'volume') {
+        if (typeof ev.vol === 'number' && !isNaN(ev.vol)) {
+          const clamped = Math.max(0, Math.min(30, Math.round(ev.vol)));
+          state.vol = clamped;
+          state.muted = !!ev.muted || clamped === 0;
+          if (clamped > 0) state.prevVolBeforeMute = clamped;
+          renderAll();
+        }
+        const label = state.muted ? 'Silenciado' : ('Volumen ' + state.vol + ' / 30');
+        showHardwareMiniHud(state.muted ? '🔇' : '🔊', label, (state.vol / 30) * 100);
+        return;
+      }
+      if (ev.type === 'media') {
+        const act = String(ev.action || '');
+        const localAudioActive = (typeof joyAudio !== 'undefined' && joyAudio && joyAudio.src && state.audioMode !== 'radio' && !(songs[state.songIdx] && songs[state.songIdx].isLiveBt));
+        if (act === 'next') {
+          showHardwareMiniHud('⏭', 'Siguiente pista');
+          if (localAudioActive && typeof changeSong === 'function') changeSong(1);
+        } else if (act === 'prev') {
+          showHardwareMiniHud('⏮', 'Pista anterior');
+          if (localAudioActive && typeof changeSong === 'function') changeSong(-1);
+        } else if (act === 'play' || act === 'pause' || act === 'play_pause') {
+          showHardwareMiniHud(act === 'pause' ? '⏸' : '⏯', act === 'pause' ? 'Pausa' : (act === 'play' ? 'Reproducir' : 'Play / Pausa'));
+          if (localAudioActive && typeof togglePlay === 'function') togglePlay();
+        }
+      }
+    };
+
+    // --- AUTOMATIC OFFLINE TRIP LOG + FUEL COST (COP) ---
+    const TRIP_HISTORY_STORAGE_KEY = 'joyos_v1_trip_history';
+    const MAX_TRIP_HISTORY = 60;
+    const DEFAULT_JOY_KM_PER_L = 13.0;
+    const LITERS_PER_GALLON = 3.78541;
+    let tripHistoryList = [];
+    window._activeTrip = null;
+
+    function formatCopCurrency(amount) {
+      const n = Math.max(0, Math.round(Number(amount) || 0));
+      return '$' + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' COP';
+    }
+
+    function formatTripDuration(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return h + 'h ' + m + 'm';
+      return Math.max(1, m) + ' min';
+    }
+
+    function loadTripHistory() {
+      try {
+        const saved = safeGetStorage(TRIP_HISTORY_STORAGE_KEY);
+        if (Array.isArray(saved)) {
+          tripHistoryList = saved.slice(0, MAX_TRIP_HISTORY);
+        } else {
+          tripHistoryList = [];
+        }
+      } catch (e) {
+        tripHistoryList = [];
+      }
+      return tripHistoryList;
+    }
+
+    function saveTripHistory() {
+      try {
+        safeSetStorage(TRIP_HISTORY_STORAGE_KEY, tripHistoryList.slice(0, MAX_TRIP_HISTORY));
+      } catch (e) { }
+    }
+
+    function getActiveDriverLabel() {
+      try {
+        if (typeof profiles !== 'undefined' && profiles[state.activeProfileIdx] && profiles[state.activeProfileIdx].name) {
+          return String(profiles[state.activeProfileIdx].name);
+        }
+      } catch (e) { }
+      return 'Conductor';
+    }
+
+    function trackActiveTripSample(nowTs) {
+      const ts = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const spd = typeof state.speed === 'number' && !isNaN(state.speed) ? Math.max(0, state.speed) : 0;
+      const tKm = typeof state.tripKm === 'number' && !isNaN(state.tripKm) ? Math.max(0, state.tripKm) : 0;
+      const rpm = typeof state.rpm === 'number' && !isNaN(state.rpm) ? state.rpm : 0;
+      const tempC = (state.obdConnected && typeof state.obdTemp === 'number' && state.obdTemp > -40) ? state.obdTemp : null;
+      const volt = (typeof state.voltage === 'number' && state.voltage > 5) ? state.voltage : null;
+      const cons = (state.obdConnected && typeof state.fuelCons === 'number' && state.fuelCons >= 4 && state.fuelCons <= 35) ? state.fuelCons : null;
+
+      let cur = window._activeTrip;
+      if (!cur) {
+        if (spd > 5 || tKm >= 0.1) {
+          cur = {
+            startedAt: ts,
+            lastSampleTs: ts,
+            lastMovedAt: ts,
+            parkedSinceMs: 0,
+            lastTripKm: tKm,
+            distanceKm: 0,
+            maxSpeedKmh: spd,
+            speedSum: spd > 0 ? spd : 0,
+            speedSamples: spd > 0 ? 1 : 0,
+            maxCoolantC: tempC !== null ? tempC : -99,
+            minVolt: volt !== null ? volt : 99,
+            maxVolt: volt !== null ? volt : 0,
+            consSum: cons !== null ? cons : 0,
+            consSamples: cons !== null ? 1 : 0,
+            driver: getActiveDriverLabel()
+          };
+          window._activeTrip = cur;
+        }
+        return cur;
+      }
+
+      const dtSec = Math.max(0, Math.min(30, (ts - (cur.lastSampleTs || ts)) / 1000));
+      cur.lastSampleTs = ts;
+
+      const deltaTrip = tKm - (cur.lastTripKm || 0);
+      if (deltaTrip > 0 && deltaTrip < 25) {
+        cur.distanceKm += deltaTrip;
+      } else if (spd > 2 && dtSec > 0) {
+        cur.distanceKm += (spd * dtSec) / 3600;
+      }
+      cur.lastTripKm = tKm;
+
+      if (spd > cur.maxSpeedKmh) cur.maxSpeedKmh = Math.round(spd);
+      if (spd > 2) {
+        cur.speedSum += spd;
+        cur.speedSamples++;
+        cur.lastMovedAt = ts;
+        cur.parkedSinceMs = 0;
+      } else {
+        if (!cur.parkedSinceMs) cur.parkedSinceMs = ts;
+      }
+      if (tempC !== null && tempC > cur.maxCoolantC) cur.maxCoolantC = Math.round(tempC);
+      if (volt !== null) {
+        if (volt < cur.minVolt) cur.minVolt = Number(volt.toFixed(1));
+        if (volt > cur.maxVolt) cur.maxVolt = Number(volt.toFixed(1));
+      }
+      if (cons !== null) {
+        cur.consSum += cons;
+        cur.consSamples++;
+      }
+
+      if (cur.distanceKm >= 0.5 && cur.parkedSinceMs > 0) {
+        const parkedMs = ts - cur.parkedSinceMs;
+        const engineOffStop = state.obdConnected && rpm <= 100 && parkedMs >= 15000;
+        const longParkStop = parkedMs >= 180000;
+        if (engineOffStop || longParkStop) {
+          finalizeActiveTrip(engineOffStop ? 'engine_off' : 'parked_timeout', ts);
+        }
+      }
+      return window._activeTrip;
+    }
+
+    function finalizeActiveTrip(reason, nowTs) {
+      const cur = window._activeTrip;
+      if (!cur) return null;
+      const dist = Number((cur.distanceKm || 0).toFixed(2));
+      window._activeTrip = null;
+      if (dist < 0.5) return null;
+
+      const endTs = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const durSec = Math.max(30, Math.round((endTs - (cur.startedAt || endTs)) / 1000));
+      const avgSpeed = cur.speedSamples > 0 ? Math.round(cur.speedSum / cur.speedSamples) : Math.round((dist / (durSec / 3600)) || 0);
+      const avgCons = cur.consSamples > 0 ? Number((cur.consSum / cur.consSamples).toFixed(1)) : DEFAULT_JOY_KM_PER_L;
+      const liters = dist / Math.max(4, avgCons);
+      const fuelGal = Number((liters / LITERS_PER_GALLON).toFixed(2));
+      const priceGal = Number(state.fuelPriceCopGal) || 16000;
+      const estCostCop = Math.round(fuelGal * priceGal);
+
+      const entry = {
+        id: 'trip_' + endTs,
+        startedAt: cur.startedAt || endTs,
+        endedAt: endTs,
+        durationSec: durSec,
+        driver: cur.driver || getActiveDriverLabel(),
+        distanceKm: Number(dist.toFixed(1)),
+        maxSpeedKmh: Math.round(cur.maxSpeedKmh || 0),
+        avgSpeedKmh: avgSpeed,
+        maxCoolantC: cur.maxCoolantC > -50 ? cur.maxCoolantC : null,
+        minVolt: cur.minVolt < 50 ? cur.minVolt : null,
+        maxVolt: cur.maxVolt > 5 ? cur.maxVolt : null,
+        avgConsKmL: avgCons,
+        fuelGal: fuelGal,
+        estCostCop: estCostCop,
+        reason: reason || 'auto'
+      };
+      tripHistoryList.unshift(entry);
+      if (tripHistoryList.length > MAX_TRIP_HISTORY) {
+        tripHistoryList.length = MAX_TRIP_HISTORY;
+      }
+      saveTripHistory();
+      return entry;
+    }
+
+    function renderTripHistoryModal() {
+      const sumEl = document.getElementById('trip-log-summary');
+      const actEl = document.getElementById('trip-log-active-box');
+      const listEl = document.getElementById('trip-log-list');
+      if (!sumEl || !listEl) return;
+
+      let totalKm = 0;
+      let totalCop = 0;
+      let consSum = 0;
+      tripHistoryList.forEach(function (t) {
+        totalKm += Number(t.distanceKm) || 0;
+        totalCop += Number(t.estCostCop) || 0;
+        consSum += Number(t.avgConsKmL) || DEFAULT_JOY_KM_PER_L;
+      });
+      const avgConsAll = tripHistoryList.length > 0 ? (consSum / tripHistoryList.length).toFixed(1) : '--';
+      sumEl.innerHTML =
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Viajes</div><div class="text-sm font-bold">${tripHistoryList.length}</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Distancia total</div><div class="text-sm font-bold">${totalKm.toFixed(1).replace('.', ',')} km</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Costo estimado</div><div class="text-sm font-bold text-emerald-400">${formatCopCurrency(totalCop)}</div></div>` +
+        `<div class="trip-log-stat"><div class="text-[10px] text-[var(--mute)]">Consumo medio</div><div class="text-sm font-bold">${avgConsAll} km/L</div></div>`;
+
+      if (actEl) {
+        if (window._activeTrip && window._activeTrip.distanceKm > 0.05) {
+          actEl.textContent = 'Viaje en curso: ' + window._activeTrip.distanceKm.toFixed(1).replace('.', ',') + ' km · Vel. máx ' + Math.round(window._activeTrip.maxSpeedKmh || 0) + ' km/h (tarifa ' + formatCopCurrency(state.fuelPriceCopGal || 16000) + '/gal)';
+        } else {
+          actEl.textContent = 'Se registra automáticamente cada trayecto ≥ 0,5 km al estacionar o apagar motor (tarifa ' + formatCopCurrency(state.fuelPriceCopGal || 16000) + '/gal).';
+        }
+      }
+
+      if (tripHistoryList.length === 0) {
+        listEl.innerHTML = '<div class="text-xs text-[var(--mute)] text-center py-6">Aún no hay viajes guardados. Conduce al menos 0,5 km y al estacionar aparecerá aquí automáticamente.</div>';
+        return;
+      }
+
+      listEl.innerHTML = tripHistoryList.map(function (t) {
+        const dt = new Date(t.endedAt || t.startedAt || Date.now());
+        const dStr = dt.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' }) + ' ' +
+          String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
+        const tempStr = (typeof t.maxCoolantC === 'number') ? (' · Máx ' + t.maxCoolantC + '°C') : '';
+        const voltStr = (typeof t.minVolt === 'number' && typeof t.maxVolt === 'number') ? (' · ' + t.minVolt.toFixed(1) + '–' + t.maxVolt.toFixed(1) + 'V') : '';
+        return `<div class="trip-log-row">` +
+          `<div class="flex items-center justify-between text-xs">` +
+          `<span class="font-bold">${dStr} · ${t.driver || 'Conductor'}</span>` +
+          `<span class="font-bold text-emerald-400">${formatCopCurrency(t.estCostCop)}</span>` +
+          `</div>` +
+          `<div class="text-[11px] text-[var(--mute)] mt-1 tabular-nums">` +
+          `${Number(t.distanceKm || 0).toFixed(1).replace('.', ',')} km · ${formatTripDuration(t.durationSec)} · Vel. máx ${t.maxSpeedKmh || 0} km/h (media ${t.avgSpeedKmh || 0})${tempStr}${voltStr}` +
+          `</div>` +
+          `</div>`;
+      }).join('');
+    }
+
+    function openTripHistoryModal(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      loadTripHistory();
+      renderTripHistoryModal();
+      const ov = document.getElementById('trip-history-overlay');
+      if (ov) ov.classList.remove('hidden');
+    }
+
+    function closeTripHistoryModal() {
+      const ov = document.getElementById('trip-history-overlay');
+      if (ov) ov.classList.add('hidden');
+    }
+
+    function saveCurrentTripManually() {
+      const saved = finalizeActiveTrip('manual', Date.now());
+      if (saved) {
+        renderTripHistoryModal();
+        showJoyToast('Viaje guardado', saved.distanceKm + ' km · ' + formatCopCurrency(saved.estCostCop), 'ok');
+      } else {
+        showJoyToast('Recorrido corto', 'Necesitas al menos 0,5 km en el viaje actual para guardarlo', 'info');
+      }
+    }
+
+    function clearTripHistoryConfirm() {
+      showJoySysDialog({
+        title: 'Limpiar historial de viajes',
+        msg: '¿Deseas borrar todos los trayectos guardados del Trip Log?',
+        confirmLabel: 'Borrar historial',
+        confirmDanger: true,
+        onConfirm: function () {
+          tripHistoryList = [];
+          saveTripHistory();
+          renderTripHistoryModal();
+          showJoyToast('Historial limpio', 'Se vaciaron los registros del Trip Log', 'ok');
+        }
+      });
+    }
+
+    loadTripHistory();
 
     // --- 5-CARD 3D FAN COVERFLOW RENDERER (Real Covers + Non-Flat Curated Ambient Variants) ---
     function getMusicFallbackCardForOffset(baseThemeIdx, off) {
@@ -21493,6 +22323,9 @@
       const elBattSt = document.getElementById('ck-fs-batt-state');
       if (elBattSt) {
         if (vVal === null) { elBattSt.textContent = ''; }
+        else if (state.voltageAlert === 'alt_low') { elBattSt.textContent = 'Alt. FALLO!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
+        else if (state.voltageAlert === 'alt_high') { elBattSt.textContent = 'Sobretensión!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
+        else if (state.voltageAlert === 'batt_low') { elBattSt.textContent = 'Bat. Baja!'; elBattSt.className = 'text-[10px] font-bold text-amber-400'; }
         else if (vVal >= 13.4 && vVal <= 15.0) { elBattSt.textContent = 'Alt. OK'; elBattSt.className = 'text-[10px] text-emerald-400'; }
         else if (vVal > 15.0) { elBattSt.textContent = 'Alta !'; elBattSt.className = 'text-[10px] text-amber-400'; }
         else if (vVal >= 12.1) { elBattSt.textContent = 'Reposo'; elBattSt.className = 'text-[10px] text-[var(--mute)]'; }
@@ -22791,7 +23624,9 @@
           r5PicoVal.className = 'font-semibold text-[var(--accent)]';
         } else {
           const isRest = r5State.picoRestricted || picoStatus.restricted;
-          r5PicoVal.textContent = isRest ? `${activePlate} · Pico y Placa !` : `${activePlate} · ${picoStatus.label}`;
+          r5PicoVal.textContent = isRest
+            ? `${activePlate} · Pico y Placa (${picoStatus.endLabel ? 'hasta ' + picoStatus.endLabel : 'activo'})`
+            : `${activePlate} · ${picoStatus.label}`;
           r5PicoVal.className = isRest ? 'font-bold text-amber-500' : 'font-semibold text-emerald-500';
         }
       }
@@ -22818,7 +23653,9 @@
           subPicoPill.className = 'px-2.5 py-0.5 rounded-full bg-current/10 text-[var(--mute)] text-[10px] font-bold';
         } else {
           const isRest = r5State.picoRestricted || picoStatus.restricted;
-          subPicoPill.textContent = isRest ? 'No puedes salir hoy' : picoStatus.label;
+          subPicoPill.textContent = isRest
+            ? ('Restringido hasta ' + (picoStatus.endLabel || '8:00 p. m.'))
+            : picoStatus.label;
           subPicoPill.className = isRest
             ? 'px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 text-[10px] font-bold'
             : 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[10px] font-bold';
@@ -22946,7 +23783,7 @@
 
       if (hBatt) {
         hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
-        hBatt.className = 'font-semibold text-[var(--accent)] tabular-nums';
+        hBatt.className = getVoltageReadoutClass(true);
       }
       if (hCons) {
         hCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
@@ -22971,7 +23808,7 @@
       if (ckTemp) { ckTemp.textContent = tempVal; ckTemp.className = (state.obdConnected && state.engineHot) ? 'font-bold text-amber-500' : 'font-semibold'; }
       if (ckBatt) {
         ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
-        ckBatt.className = 'font-semibold text-[var(--accent)]';
+        ckBatt.className = getVoltageReadoutClass(false);
       }
       if (ckCons) {
         ckCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
@@ -23011,13 +23848,125 @@
       bindSongCoverSwipe();
     }
 
+    function getVoltageReadoutClass(includeTabular) {
+      if (state.voltageAlert === 'alt_low' || state.voltageAlert === 'alt_high') {
+        return includeTabular ? 'font-bold text-rose-400 tabular-nums' : 'font-bold text-rose-400';
+      }
+      if (state.voltageAlert === 'batt_low') {
+        return includeTabular ? 'font-bold text-amber-400 tabular-nums' : 'font-bold text-amber-400';
+      }
+      return includeTabular ? 'font-semibold text-[var(--accent)] tabular-nums' : 'font-semibold text-[var(--accent)]';
+    }
+
+    function evaluateAlternatorBatteryGuard(nowTs) {
+      const ts = typeof nowTs === 'number' && !isNaN(nowTs) ? nowTs : Date.now();
+      const v = typeof state.voltage === 'number' ? state.voltage : NaN;
+      if (!state.voltageGuardEnabled || !state.obdConnected || isNaN(v) || v <= 5.0) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        state.voltageAlert = '';
+        return '';
+      }
+
+      const rpm = typeof state.rpm === 'number' && !isNaN(state.rpm) ? state.rpm : 0;
+      const engineRunning = rpm > 500;
+      const engineOff = rpm <= 250;
+
+      if (engineRunning && v < 13.0) {
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'alt_low') state.voltageAlert = '';
+        if (!state._altLowSinceMs) state._altLowSinceMs = ts;
+        if (ts - state._altLowSinceMs >= 15000) {
+          state.voltageAlert = 'alt_low';
+          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('danger');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
+              title: 'Alerta Alternador · No carga (' + v.toFixed(1) + ' V)',
+              tag: 'Voltaje < 13.0V en marcha · Revisar correa/alternador',
+              tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if (engineRunning && v > 15.0) {
+        state._altLowSinceMs = 0;
+        state._battLowSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'alt_high') state.voltageAlert = '';
+        if (!state._altHighSinceMs) state._altHighSinceMs = ts;
+        if (ts - state._altHighSinceMs >= 10000) {
+          state.voltageAlert = 'alt_high';
+          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('danger');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
+              title: 'Alerta Sobretensión · ' + v.toFixed(1) + ' V',
+              tag: 'Regulador > 15.0V con motor encendido · Riesgo eléctrico',
+              tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if (engineOff && v < 11.8) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        if (state.voltageAlert && state.voltageAlert !== 'batt_low') state.voltageAlert = '';
+        if (!state._battLowSinceMs) state._battLowSinceMs = ts;
+        if (ts - state._battLowSinceMs >= 12000) {
+          state.voltageAlert = 'batt_low';
+          if (ts - (state.lastVoltWarnAt || 0) >= 90000) {
+            state.lastVoltWarnAt = ts;
+            playAlertChime('warn');
+            enqueueNotification({
+              dedupKey: 'obd_voltage_guard',
+              skipIfActive: false,
+              type: 'alert',
+              dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0',
+              title: 'Batería baja (' + v.toFixed(1) + ' V)',
+              tag: 'Motor apagado < 11.8V · Evita dejar accesorios encendidos',
+              tagClass: 'text-[11px] font-semibold text-amber-400 pl-1',
+              redirect: () => { state.tab = 'cockpit'; renderAll(); }
+            });
+          }
+        }
+        return state.voltageAlert;
+      }
+
+      if ((engineRunning && v >= 13.2 && v <= 14.8) || (engineOff && v >= 12.0)) {
+        state._altLowSinceMs = 0;
+        state._altHighSinceMs = 0;
+        state._battLowSinceMs = 0;
+        state.voltageAlert = '';
+      }
+      return state.voltageAlert;
+    }
+
     function renderFastTelemetryTick() {
       updateTelemetryUI();
       const tempVal = state.obdConnected ? formatTemp(state.obdTemp) : formatTemp(state.cpuTemp);
       const ecuEl = document.getElementById('home-ecu-status');
       if (ecuEl) ecuEl.textContent = tempVal;
       const hBatt = document.getElementById('home-batt-text');
-      if (hBatt) hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
+      if (hBatt) {
+        hBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : (state.obdConnected ? 'OBD2 en línea' : '-- V · En espera');
+        hBatt.className = getVoltageReadoutClass(true);
+      }
       const hCons = document.getElementById('home-cons-text');
       if (hCons) hCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
 
@@ -23051,7 +24000,10 @@
         const ckTemp = document.getElementById('ck-fs-temp');
         if (ckTemp) ckTemp.textContent = tempVal;
         const ckBatt = document.getElementById('ck-fs-batt');
-        if (ckBatt) ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
+        if (ckBatt) {
+          ckBatt.textContent = state.voltage ? `${state.voltage.toFixed(1)} V` : '-- V';
+          ckBatt.className = getVoltageReadoutClass(false);
+        }
         const ckCons = document.getElementById('ck-fs-cons');
         if (ckCons) ckCons.textContent = formatCons(state.obdConnected ? state.fuelCons : null);
       }
@@ -23178,7 +24130,7 @@
       }
 
       if (r5State.plate) {
-        r5State.picoRestricted = computeRealPicoYPlaca(r5State.plate, r5State.city).restricted;
+        recomputeR5LegalStatus();
       }
 
       // Defer heavy native bridge IPC until boot ceremony finishes -> Profile -> Software
@@ -23337,6 +24289,37 @@
     };
 
     let _hwPollTick = 0;
+    let _hwScreensaverSkipTick = 0;
+    window._joyUiVisible = true;
+    window._joyBgPaused = false;
+
+    window.onJoyUiVisibilityChanged = function (visible) {
+      const nextVis = !!visible;
+      const wasPaused = !!window._joyBgPaused;
+      window._joyUiVisible = nextVis;
+      window._joyBgPaused = !nextVis;
+      if (document.documentElement) {
+        document.documentElement.classList.toggle('joy-bg-paused', !nextVis);
+      }
+      if (nextVis && wasPaused) {
+        _hwScreensaverSkipTick = 0;
+        if (typeof updateTopClockLive === 'function') updateTopClockLive();
+        if (typeof updateHardwareStatus === 'function') updateHardwareStatus(false);
+      }
+    };
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', function () {
+        if (typeof window.onJoyUiVisibilityChanged === 'function') {
+          window.onJoyUiVisibilityChanged(!document.hidden);
+        }
+      });
+    }
+
+    function isJoyUiBackgrounded() {
+      return !!window._joyBgPaused || (typeof document !== 'undefined' && !!document.hidden);
+    }
+
     function syncTopBarPhoneReadouts() {
       const topBatt = document.getElementById('top-phone-batt');
       const topSig = document.getElementById('top-signal-icon');
@@ -23359,9 +24342,18 @@
 
     function updateHardwareStatus(forceHeavy) {
       if (!window.AndroidBridge) return;
+      if (!forceHeavy) {
+        // Pause synchronous JS<->Kotlin IPC polling completely while JoyOS is hidden behind Waze/Maps/Settings
+        if (isJoyUiBackgrounded()) return;
+        // Throttle to every 25s (5 ticks) and skip heavy polls while Screensaver is active
+        if (state.screensaverActive) {
+          _hwScreensaverSkipTick++;
+          if (_hwScreensaverSkipTick % 5 !== 1) return;
+        }
+      }
       _hwPollTick++;
       const inSettings = state.tab === 'settings';
-      const runHeavy = !!forceHeavy || inSettings || (_hwPollTick % 3 === 1);
+      const runHeavy = !!forceHeavy || (!state.screensaverActive && (inSettings || (_hwPollTick % 3 === 1)));
 
       // 1. Wi-Fi, IP, Internet & Hotspot
       try {
@@ -23573,6 +24565,7 @@
               if (hwStItem) hwStItem.v = `${stInfo.freeGb} GB libres de ${stInfo.totalGb} GB (${stInfo.usedPercent}% usado)`;
             }
           }
+          refreshMapTileCacheReadout();
         } catch (e) { }
         if (inSettings) {
           updateMoreSystemReadouts(false);
@@ -23584,16 +24577,24 @@
     }
 
     window._joyLastDateKey = getTrustedDateKey();
+    window._joyLastPicoSig = '';
     function handleClockOrDateSync(gpsTimeMs) {
       if (typeof gpsTimeMs === 'number' && gpsTimeMs >= MIN_VALID_CLOCK_MS) {
         updateTrustedClockFromGps(gpsTimeMs);
       }
       const nextDateKey = getTrustedDateKey();
       const trustedNow = isSystemClockTrusted();
-      const switched = nextDateKey !== window._joyLastDateKey || (trustedNow && !window._joyWasClockTrusted);
+      const curPico = (r5State.plate && typeof computeRealPicoYPlaca === 'function' && !r5State._simPicoOverride)
+        ? computeRealPicoYPlaca(r5State.plate, r5State.city)
+        : { restricted: !!r5State.picoRestricted, phase: r5State.picoPhase || 'free' };
+      const nextPicoSig = (curPico.phase || 'free') + '|' + (curPico.restricted ? '1' : '0');
+      const picoWindowChanged = !!window._joyLastPicoSig && nextPicoSig !== window._joyLastPicoSig;
+      const switched = nextDateKey !== window._joyLastDateKey || (trustedNow && !window._joyWasClockTrusted) || picoWindowChanged;
+      if (!window._joyLastPicoSig) window._joyLastPicoSig = nextPicoSig;
       if (!switched) return;
 
       window._joyLastDateKey = nextDateKey;
+      window._joyLastPicoSig = nextPicoSig;
       if (trustedNow) window._joyWasClockTrusted = true;
       recomputeR5LegalStatus();
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
@@ -23602,23 +24603,7 @@
 
       const hasLegalBanner = notifQueue.some(n => n.dedupKey === 'home_legal_notice');
       if ((hasLegalBanner || state.tab === 'home') && !window._joyBootInProgress) {
-        enqueueNotification({
-          dedupKey: 'home_legal_notice',
-          skipIfActive: false,
-          type: r5State.picoRestricted ? 'pico' : (r5State.expiringAlert ? 'soat' : 'pico'),
-          title: r5State.picoRestricted
-            ? ('No puedes salir · Pico y Placa (' + (r5State.city || 'Colombia') + ')')
-            : (r5State.expiringAlert ? 'Alerta SOAT por vencer' : 'Hoy puedes salir'),
-          plate: r5State.plate,
-          tag: r5State.picoRestricted
-            ? (r5State.expiringAlert ? ('SOAT ' + r5State.soatDays + 'd') : 'Ver Estado Legal')
-            : (r5State.expiringAlert ? (`Vence en ${r5State.soatDays} días`) : (state.sensorWaitMode ? 'Modo GPS activo' : 'Pico y Placa libre')),
-          dotClass: (r5State.picoRestricted || r5State.expiringAlert)
-            ? 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0 animate-pulse'
-            : 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0',
-          tagClass: (r5State.picoRestricted || r5State.expiringAlert) ? 'font-semibold text-amber-500' : 'text-[var(--mute)]',
-          redirect: () => { state.tab = 'settings'; state.settingsSubView = 'r5'; renderAll(); }
-        });
+        enqueueNotification(buildHomeLegalNoticePayload(false));
       }
     }
 
@@ -23627,7 +24612,7 @@
 
     window.onTelemetryUpdate = function (data) {
       if (!data) return;
-      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
+      const prevStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.voltageAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
       const nowTs = Date.now();
       if (typeof data.gpsTimeMs === 'number') {
         handleClockOrDateSync(data.gpsTimeMs);
@@ -23738,9 +24723,11 @@
       if (typeof data.voltage === 'number' && data.voltage > 0) {
         state.voltage = data.voltage;
       }
+      evaluateAlternatorBatteryGuard(nowTs);
       if (typeof data.consumptionKmL === 'number' && data.consumptionKmL > 0) {
         state.fuelCons = data.consumptionKmL;
       }
+      trackActiveTripSample(nowTs);
       if (typeof data.engineHot === 'boolean') {
         state.engineHot = data.engineHot || (typeof state.obdTemp === 'number' && state.obdTemp >= (state.hotTempAlert || 105));
       }
@@ -23781,7 +24768,7 @@
       if (typeof data.btEnabled === 'boolean') state.btEnabled = data.btEnabled;
       if (typeof data.phoneBattery === 'number') state.phoneBattery = data.phoneBattery;
       if (typeof data.phoneSignal === 'number') state.phoneSignal = data.phoneSignal;
-      const nextStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}`;
+      const nextStructSig = `${state.obdConnected}|${state.tpmsConnected}|${state.btConnected}|${state.btEnabled}|${state.engineHot}|${state.tireAlert}|${state.voltageAlert}|${state.phoneBattery}|${state.phoneSignal}|${state.vol}|${state.obdMilOn}|${state.obdDtcCount}`;
       if (prevStructSig !== nextStructSig || state.tab === 'settings') {
         updateMoreSystemReadouts();
         if (state.tab === 'settings' && state.settingsSubView === 'more' && !_ajRangeDragging) {
@@ -23845,6 +24832,7 @@
     }
 
     function updateTopClockLive() {
+      if (typeof isJoyUiBackgrounded === 'function' && isJoyUiBackgrounded()) return;
       if (typeof handleClockOrDateSync === 'function') handleClockOrDateSync();
       const clockEl = document.getElementById('clock');
       if (!clockEl) return;
@@ -23865,6 +24853,7 @@
 
     // Monotonic audio progress clock during playback (prevents +2s / -1s drift and timer jitter)
     setInterval(() => {
+      if (typeof isJoyUiBackgrounded === 'function' && isJoyUiBackgrounded()) return;
       if (state.callState && state.callState !== 'idle' && typeof refreshCallTimers === 'function') {
         refreshCallTimers();
       }
@@ -24019,6 +25008,7 @@
     if (state.startupTab && state.startupTab !== 'home' && ['cockpit', 'music', 'map'].includes(state.startupTab)) {
       completeSwitchTab(state.startupTab);
     }
+    // Single lightweight metadata sync at boot (heavy Settings DOM build stays lazy in initMoreSettingsUI)
     updateMoreSystemReadouts();
     // Safety Boot Handler: #boot-overlay is already visible at 0ms via inline script; start animation right away and open Profile Selector on finish
     let _bootPerformed = false;

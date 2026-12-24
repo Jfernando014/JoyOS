@@ -86,6 +86,8 @@ class AndroidBridge(
     private val onSetScreenTimeout: ((String) -> Unit)? = null,
     private val onRequestPermissions: (() -> Unit)? = null,
     private val onClearWebCache: (() -> Unit)? = null,
+    private val onGetMapTileCacheStats: (() -> String)? = null,
+    private val onClearMapTileCache: (() -> String)? = null,
     private val onResetWebViewZoom: (() -> Unit)? = null,
     private val onReloadUi: (() -> Unit)? = null,
     private val onEvaluateJs: ((String) -> Unit)? = null,
@@ -1509,18 +1511,28 @@ class AndroidBridge(
     // --- HARDWARE SYSTEM CONTROLS (RAM, BRIGHTNESS, BLUETOOTH) ---
 
     /**
-     * Kills non-essential background processes and returns actual used RAM string (e.g. "1,42 GB").
+     * Safely trims non-essential background processes (strictly protecting OEM HCN/AutoChips/ZLink,
+     * Bluetooth, Radio FM, CAN/Fan, navigation, and active music apps) and returns used RAM string (e.g. "1,42 GB").
      */
     @JavascriptInterface
     fun optimizeSystemRam(): String {
         return try {
-            activityManager?.let { am ->
-                val runningProcesses = am.runningAppProcesses ?: emptyList()
-                for (proc in runningProcesses) {
-                    val pkg = proc.processName
-                    // Avoid killing self or common media services
-                    if (pkg != context.packageName && !pkg.contains("spotify") && !pkg.contains("audio")) {
-                        am.killBackgroundProcesses(pkg)
+            if (hardwareOptimizer != null) {
+                hardwareOptimizer.killSafeBackgroundProcesses()
+            } else {
+                activityManager?.let { am ->
+                    val runningProcesses = am.runningAppProcesses ?: emptyList()
+                    for (proc in runningProcesses) {
+                        val basePkg = (proc.processName ?: continue).substringBefore(':')
+                        if (JoyHardwareOptimizer.isProtectedProcess(basePkg, context.packageName)) continue
+                        if (proc.importance < ActivityManager.RunningAppProcessInfo.IMPORTANCE_BACKGROUND) continue
+                        val pkgs = proc.pkgList
+                        if (pkgs != null && pkgs.isNotEmpty()) {
+                            if (pkgs.any { JoyHardwareOptimizer.isProtectedProcess(it, context.packageName) }) continue
+                            pkgs.forEach { p -> try { am.killBackgroundProcesses(p) } catch (_: Throwable) {} }
+                        } else {
+                            try { am.killBackgroundProcesses(basePkg) } catch (_: Throwable) {}
+                        }
                     }
                 }
             }
@@ -2074,9 +2086,9 @@ class AndroidBridge(
     fun getAppVersion(): String {
         return try {
             val pInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            pInfo.versionName ?: "1.1.16"
+            pInfo.versionName ?: "1.1.21"
         } catch (_: Throwable) {
-            "1.1.16"
+            "1.1.21"
         }
     }
 
@@ -2223,9 +2235,9 @@ class AndroidBridge(
     }
 
     /**
-     * Executes in-app hardware & system optimizations:
-     * Disables OEM bloatware launchers, removes safe volume limiter, accelerates animations to 0.5x,
-     * opens ADB Wi-Fi port 5555, and reclaims RAM.
+     * Executes safe in-app hardware & system optimizations:
+     * Protects OEM MCU/BT/Radio/ZLink packages, trims only safe background processes,
+     * prunes map tile cache to its 150 MB LRU cap, verifies audio/animation tweaks, and reclaims RAM.
      */
     @JavascriptInterface
     fun optimizeSystemHardware() {
@@ -4044,6 +4056,57 @@ class AndroidBridge(
             }
         }
         return bytes
+    }
+
+    @JavascriptInterface
+    fun getMapTileCacheStats(): String {
+        return try {
+            onGetMapTileCacheStats?.invoke() ?: run {
+                val dir = File(context.cacheDir, "joy_map_tiles")
+                var bytes = 0L
+                var tileCount = 0
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.name.endsWith(".tile")) {
+                            bytes += f.length()
+                            tileCount++
+                        }
+                    }
+                }
+                val mb = String.format(Locale.US, "%.1f", bytes.toDouble() / (1024.0 * 1024.0)).toDouble()
+                val maxMb = (JoyHardwareOptimizer.MAP_TILE_DISK_MAX_BYTES / (1024L * 1024L)).toInt()
+                JSONObject().apply {
+                    put("ok", true)
+                    put("bytes", bytes)
+                    put("mb", mb)
+                    put("tileCount", tileCount)
+                    put("maxMb", maxMb)
+                    put("ramTiles", 0)
+                }.toString()
+            }
+        } catch (e: Throwable) {
+            "{\"ok\":false,\"bytes\":0,\"mb\":0,\"tileCount\":0,\"maxMb\":150,\"ramTiles\":0}"
+        }
+    }
+
+    @JavascriptInterface
+    fun clearMapTileCache(): String {
+        return try {
+            onClearMapTileCache?.invoke() ?: run {
+                val dir = File(context.cacheDir, "joy_map_tiles")
+                val freedBytes = deleteDirContents(dir)
+                val freedKb = freedBytes / 1024L
+                val freedMb = String.format(Locale.US, "%.1f", freedBytes.toDouble() / (1024.0 * 1024.0)).toDouble()
+                JSONObject().apply {
+                    put("ok", true)
+                    put("freedBytes", freedBytes)
+                    put("freedKb", freedKb)
+                    put("freedMb", freedMb)
+                }.toString()
+            }
+        } catch (e: Throwable) {
+            "{\"ok\":false,\"freedBytes\":0,\"freedKb\":0,\"freedMb\":0,\"error\":\"${e.message}\"}"
+        }
     }
 
     @JavascriptInterface
