@@ -12472,33 +12472,50 @@
       }
     }
 
-    let _joyChimeCtx = null;
     function playAlertChime(kind) {
       if (!state.alertChimeEnabled) return;
+      // CRITICAL AC8227L SHIELD: NEVER open WebAudio AudioContext on native Android head unit!
+      // Chromium 61 WebAudio binds STREAM_MUSIC + steals AudioFocus from com.autochips.bluetooth (A2DP) permanently.
+      if (window.AndroidBridge) {
+        const audioProtected = !!state.playing ||
+          state.audioMode === 'radio' ||
+          !!state.btConnected ||
+          !!state.phoneConnected ||
+          !!(state.callState && state.callState !== 'idle');
+        if (audioProtected) return;
+        if (typeof window.AndroidBridge.playNonIntrusiveAlertTone === 'function') {
+          try { window.AndroidBridge.playNonIntrusiveAlertTone(String(kind || 'info')); } catch (e) { }
+        }
+        return;
+      }
+      // Web preview only: short-lived AudioContext always closed immediately after beep
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
-        if (!_joyChimeCtx) _joyChimeCtx = new AudioCtx();
-        if (_joyChimeCtx.state === 'suspended' && typeof _joyChimeCtx.resume === 'function') {
-          _joyChimeCtx.resume();
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+          ctx.resume();
         }
         const notes = kind === 'danger'
           ? [940, 720, 940]
           : (kind === 'ok' ? [523.25, 659.25] : [680, 860]);
-        const t0 = _joyChimeCtx.currentTime;
+        const t0 = ctx.currentTime;
         notes.forEach((freq, idx) => {
-          const osc = _joyChimeCtx.createOscillator();
-          const gain = _joyChimeCtx.createGain();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
           osc.type = kind === 'danger' ? 'triangle' : 'sine';
           osc.frequency.setValueAtTime(freq, t0 + idx * 0.13);
           gain.gain.setValueAtTime(0.001, t0 + idx * 0.13);
           gain.gain.exponentialRampToValueAtTime(0.06, t0 + idx * 0.13 + 0.02);
           gain.gain.exponentialRampToValueAtTime(0.0001, t0 + idx * 0.13 + 0.12);
           osc.connect(gain);
-          gain.connect(_joyChimeCtx.destination);
+          gain.connect(ctx.destination);
           osc.start(t0 + idx * 0.13);
           osc.stop(t0 + idx * 0.13 + 0.125);
         });
+        setTimeout(function () {
+          try { if (typeof ctx.close === 'function') ctx.close(); } catch (e2) { }
+        }, 520);
       } catch (e) { }
     }
 
@@ -16864,8 +16881,8 @@
           { t: 'rng', l: 'Temperatura del motor sobre', min: 95, max: 118, v: 105, u: ' °C' },
           { t: 'tog', l: 'Activar alerta de velocidad', v: true, d: 'Notifica cuando superas el límite configurado' },
           { t: 'rng', l: 'Aviso de velocidad', min: 40, max: 160, v: 100, u: ' km/h' },
-          { t: 'tog', l: 'Guardián de alternador y batería', v: true, d: 'Alerta voltaje <13.0V o >15.0V en marcha y batería baja <11.8V apagado' },
-          { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Emite tono acústico en sobrecalentamiento, llanta baja o exceso' },
+          { t: 'tog', l: 'Guardián de alternador y batería', v: true, d: 'Compatible con carga inteligente RVC (12.5–13.3V normal); alerta real <12.2V o >15.2V en marcha' },
+          { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Tono nativo suave solo sin música BT/Radio activa (nunca corta el audio Bluetooth)' },
           { h: 'Sensores, Odómetro y R5' },
           { t: 'info', l: 'Adaptador OBD2', v: 'Sin conexión OBD2' },
           { t: 'act', l: 'Chequeo OBD2 Pre-Viaje (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
@@ -22322,12 +22339,14 @@
 
       const elBattSt = document.getElementById('ck-fs-batt-state');
       if (elBattSt) {
+        const rpmNow = typeof state.rpm === 'number' ? state.rpm : 0;
         if (vVal === null) { elBattSt.textContent = ''; }
         else if (state.voltageAlert === 'alt_low') { elBattSt.textContent = 'Alt. FALLO!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
         else if (state.voltageAlert === 'alt_high') { elBattSt.textContent = 'Sobretensión!'; elBattSt.className = 'text-[10px] font-bold text-rose-400'; }
         else if (state.voltageAlert === 'batt_low') { elBattSt.textContent = 'Bat. Baja!'; elBattSt.className = 'text-[10px] font-bold text-amber-400'; }
-        else if (vVal >= 13.4 && vVal <= 15.0) { elBattSt.textContent = 'Alt. OK'; elBattSt.className = 'text-[10px] text-emerald-400'; }
-        else if (vVal > 15.0) { elBattSt.textContent = 'Alta !'; elBattSt.className = 'text-[10px] text-amber-400'; }
+        else if (vVal >= 13.4 && vVal <= 15.2) { elBattSt.textContent = 'Alt. OK'; elBattSt.className = 'text-[10px] text-emerald-400'; }
+        else if (vVal > 15.2) { elBattSt.textContent = 'Alta !'; elBattSt.className = 'text-[10px] text-amber-400'; }
+        else if (hasObd && rpmNow > 500 && vVal >= 12.5) { elBattSt.textContent = 'RVC Eco'; elBattSt.className = 'text-[10px] text-emerald-400'; }
         else if (vVal >= 12.1) { elBattSt.textContent = 'Reposo'; elBattSt.className = 'text-[10px] text-[var(--mute)]'; }
         else { elBattSt.textContent = 'Baja !'; elBattSt.className = 'text-[10px] text-amber-400'; }
       }
@@ -23872,15 +23891,18 @@
       const rpm = typeof state.rpm === 'number' && !isNaN(state.rpm) ? state.rpm : 0;
       const engineRunning = rpm > 500;
       const engineOff = rpm <= 250;
+      const WARN_COOLDOWN_MS = 600000; // 10 min anti-spam cooldown (visual alert; never hijacks BT audio)
 
-      if (engineRunning && v < 13.0) {
+      // GM RVC (Regulated Voltage Control) on Chevrolet Joy 1.4L normally cruises at 12.5V–13.3V (Eco Mode).
+      // Only trigger real alternator failure below 12.2V sustained >= 35s with engine running!
+      if (engineRunning && v < 12.2) {
         state._altHighSinceMs = 0;
         state._battLowSinceMs = 0;
         if (state.voltageAlert && state.voltageAlert !== 'alt_low') state.voltageAlert = '';
         if (!state._altLowSinceMs) state._altLowSinceMs = ts;
-        if (ts - state._altLowSinceMs >= 15000) {
+        if (ts - state._altLowSinceMs >= 35000) {
           state.voltageAlert = 'alt_low';
-          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+          if (!state.lastVoltWarnAt || (ts - state.lastVoltWarnAt) >= WARN_COOLDOWN_MS) {
             state.lastVoltWarnAt = ts;
             playAlertChime('danger');
             enqueueNotification({
@@ -23888,8 +23910,8 @@
               skipIfActive: false,
               type: 'alert',
               dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
-              title: 'Alerta Alternador · No carga (' + v.toFixed(1) + ' V)',
-              tag: 'Voltaje < 13.0V en marcha · Revisar correa/alternador',
+              title: 'Alerta Alternador · Voltaje crítico (' + v.toFixed(1) + ' V)',
+              tag: 'Voltaje < 12.2V sostenido en marcha · Revisar carga/correa',
               tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
               redirect: () => { state.tab = 'cockpit'; renderAll(); }
             });
@@ -23898,14 +23920,15 @@
         return state.voltageAlert;
       }
 
-      if (engineRunning && v > 15.0) {
+      // Overvoltage: GM RVC can briefly reach 14.9–15.0V on cold start; alert above 15.2V sustained >= 15s
+      if (engineRunning && v > 15.2) {
         state._altLowSinceMs = 0;
         state._battLowSinceMs = 0;
         if (state.voltageAlert && state.voltageAlert !== 'alt_high') state.voltageAlert = '';
         if (!state._altHighSinceMs) state._altHighSinceMs = ts;
-        if (ts - state._altHighSinceMs >= 10000) {
+        if (ts - state._altHighSinceMs >= 15000) {
           state.voltageAlert = 'alt_high';
-          if (ts - (state.lastVoltWarnAt || 0) >= 45000) {
+          if (!state.lastVoltWarnAt || (ts - state.lastVoltWarnAt) >= WARN_COOLDOWN_MS) {
             state.lastVoltWarnAt = ts;
             playAlertChime('danger');
             enqueueNotification({
@@ -23914,7 +23937,7 @@
               type: 'alert',
               dotClass: 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#f43f5e] shrink-0 animate-pulse',
               title: 'Alerta Sobretensión · ' + v.toFixed(1) + ' V',
-              tag: 'Regulador > 15.0V con motor encendido · Riesgo eléctrico',
+              tag: 'Regulador > 15.2V con motor encendido · Riesgo eléctrico',
               tagClass: 'text-[11px] font-semibold text-rose-400 pl-1',
               redirect: () => { state.tab = 'cockpit'; renderAll(); }
             });
@@ -23923,14 +23946,15 @@
         return state.voltageAlert;
       }
 
-      if (engineOff && v < 11.8) {
+      // Low battery KOEO (engine off): alert below 11.7V sustained >= 15s
+      if (engineOff && v < 11.7) {
         state._altLowSinceMs = 0;
         state._altHighSinceMs = 0;
         if (state.voltageAlert && state.voltageAlert !== 'batt_low') state.voltageAlert = '';
         if (!state._battLowSinceMs) state._battLowSinceMs = ts;
-        if (ts - state._battLowSinceMs >= 12000) {
+        if (ts - state._battLowSinceMs >= 15000) {
           state.voltageAlert = 'batt_low';
-          if (ts - (state.lastVoltWarnAt || 0) >= 90000) {
+          if (!state.lastVoltWarnAt || (ts - state.lastVoltWarnAt) >= WARN_COOLDOWN_MS) {
             state.lastVoltWarnAt = ts;
             playAlertChime('warn');
             enqueueNotification({
@@ -23939,7 +23963,7 @@
               type: 'alert',
               dotClass: 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0',
               title: 'Batería baja (' + v.toFixed(1) + ' V)',
-              tag: 'Motor apagado < 11.8V · Evita dejar accesorios encendidos',
+              tag: 'Motor apagado < 11.7V · Evita dejar accesorios encendidos',
               tagClass: 'text-[11px] font-semibold text-amber-400 pl-1',
               redirect: () => { state.tab = 'cockpit'; renderAll(); }
             });
@@ -23948,7 +23972,8 @@
         return state.voltageAlert;
       }
 
-      if ((engineRunning && v >= 13.2 && v <= 14.8) || (engineOff && v >= 12.0)) {
+      // Healthy GM RVC recovery hysteresis (12.6–15.0V running or >= 11.9V engine off)
+      if ((engineRunning && v >= 12.6 && v <= 15.0) || (engineOff && v >= 11.9)) {
         state._altLowSinceMs = 0;
         state._altHighSinceMs = 0;
         state._battLowSinceMs = 0;

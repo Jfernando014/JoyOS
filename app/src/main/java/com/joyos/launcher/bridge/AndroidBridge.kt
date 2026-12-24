@@ -21,6 +21,7 @@ import android.graphics.drawable.Drawable
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
+import android.media.ToneGenerator
 import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -1413,6 +1414,45 @@ class AndroidBridge(
     /**
      * Sets master multimedia stream volume (0 to 30 scale).
      */
+    private val alertToneHandler = Handler(Looper.getMainLooper())
+    @Volatile private var lastAlertToneMs: Long = 0L
+
+    /**
+     * Plays a brief non-intrusive system alert tone ONLY on STREAM_NOTIFICATION (never STREAM_MUSIC,
+     * never requesting AudioFocus), and STRICTLY skips whenever BT A2DP, Android media, Radio FM,
+     * or a hands-free call is active so AC8227L hardware audio routing is NEVER interrupted.
+     */
+    @JavascriptInterface
+    fun playNonIntrusiveAlertTone(kind: String): Boolean {
+        return try {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastAlertToneMs < 900L) return false
+            if (isBtMediaPlayingNow() || hfpA2dpConnected) return false
+            if (audioManager?.isMusicActive == true) return false
+            val amMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
+            if (amMode != AudioManager.MODE_NORMAL) return false
+            val radioStatus = try { onGetHardwareRadioStatus?.invoke() ?: "" } catch (_: Throwable) { "" }
+            if (radioStatus.contains("\"active\":true")) return false
+
+            lastAlertToneMs = now
+            val toneType = when (kind.lowercase(Locale.ROOT)) {
+                "danger" -> ToneGenerator.TONE_PROP_BEEP2
+                "ok" -> ToneGenerator.TONE_PROP_ACK
+                else -> ToneGenerator.TONE_PROP_BEEP
+            }
+            val durationMs = if (kind.equals("danger", ignoreCase = true)) 180 else 120
+            val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 55)
+            tg.startTone(toneType, durationMs)
+            alertToneHandler.postDelayed({
+                try { tg.stopTone() } catch (_: Throwable) {}
+                try { tg.release() } catch (_: Throwable) {}
+            }, (durationMs + 180).toLong())
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     @JavascriptInterface
     fun setMasterVolume(vol: Int) {
         try {

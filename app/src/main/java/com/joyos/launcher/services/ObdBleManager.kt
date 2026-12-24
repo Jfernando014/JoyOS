@@ -1635,25 +1635,28 @@ class ObdBleManager(
             }
         }
 
-        // Check 2: Battery & Alternator Charging System
+        // Check 2: Battery & Alternator Charging System (GM RVC Smart Charging aware for Chevrolet Joy 1.4L)
         if (primaryVolt > 5.0) {
             val vStr = String.format(Locale.US, "%.1f V", primaryVolt)
             if (engineRunning) {
                 when {
-                    primaryVolt < 12.6 -> {
-                        addCheck("electrico", "Alternador y Carga", vStr, "13.3 – 14.8 V", "fail", "Alternador sin carga suficiente con motor encendido.", 30)
+                    primaryVolt < 12.2 -> {
+                        addCheck("electrico", "Alternador y Carga", vStr, "12.5 – 14.8 V (RVC)", "fail", "Alternador sin carga suficiente con motor encendido (<12.2V).", 30)
                         recommendations.put("Alternador no está cargando correctamente ($vStr). Riesgo de quedar sin batería en ruta.")
                     }
-                    primaryVolt < 13.3 -> {
-                        addCheck("electrico", "Alternador y Carga", vStr, "13.3 – 14.8 V", "warn", "Voltaje de carga algo bajo; revisar correa, bornes o regulador.", 10)
-                        recommendations.put("Carga de alternador algo baja ($vStr); verifica bornes de batería y correa antes de viajar.")
+                    primaryVolt < 12.5 -> {
+                        addCheck("electrico", "Alternador y Carga", vStr, "12.5 – 14.8 V (RVC)", "warn", "Voltaje en límite inferior; prueba encender luces altas y A/C para verificar si sube a 13.6–14.5V.", 8)
+                        recommendations.put("Voltaje en $vStr; enciende luces altas y A/C para confirmar que el alternador RVC suba sobre 13.6V.")
                     }
-                    primaryVolt > 15.0 -> {
-                        addCheck("electrico", "Alternador y Carga", vStr, "13.3 – 14.8 V", "fail", "Voltaje demasiado alto (posible fallo en regulador del alternador).", 25)
+                    primaryVolt < 13.3 -> {
+                        addCheck("electrico", "Alternador y Carga (RVC)", "$vStr (RVC Eco)", "12.5 – 14.8 V (RVC)", "ok", "Modo ahorro inteligente GM RVC normal con batería cargada (al encender luces altas/A/C sube a 13.6–14.5V).")
+                    }
+                    primaryVolt > 15.2 -> {
+                        addCheck("electrico", "Alternador y Carga", vStr, "12.5 – 14.8 V (RVC)", "fail", "Voltaje demasiado alto (posible fallo en regulador del alternador).", 25)
                         recommendations.put("Sobrecarga eléctrica detectada ($vStr). Revisar regulador del alternador.")
                     }
                     else -> {
-                        addCheck("electrico", "Alternador y Carga", vStr, "13.3 – 14.8 V", "ok", "Alternador cargando batería dentro del rango óptimo.")
+                        addCheck("electrico", "Alternador y Carga", vStr, "12.5 – 14.8 V (RVC)", "ok", "Alternador cargando batería dentro del rango óptimo.")
                     }
                 }
             } else {
