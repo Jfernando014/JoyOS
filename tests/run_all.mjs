@@ -28,6 +28,7 @@ const CANONICAL_SUITES = [
   'verify_v1118_perf_voltage_guard.mjs',
   'verify_v1119_trip_swc_boot.mjs',
   'verify_v1120_pico_schedule.mjs',
+  'verify_v1121_colombia_holidays.mjs',
 ];
 
 let passed = 0;
