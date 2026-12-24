@@ -29,6 +29,7 @@ const CANONICAL_SUITES = [
   'verify_v1119_trip_swc_boot.mjs',
   'verify_v1120_pico_schedule.mjs',
   'verify_v1121_colombia_holidays.mjs',
+  'verify_v1122_rvc_audio_shield.mjs',
 ];
 
 let passed = 0;

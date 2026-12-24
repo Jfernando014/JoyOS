@@ -212,14 +212,20 @@ vm.runInContext('state.perfLiteMode = false; loadMoreSettingsPrefs();', sandbox)
 assert.equal(vm.runInContext('state.perfLiteMode', sandbox), true, 'loadMoreSettingsPrefs must restore persisted perfLiteMode=true');
 assert.equal(fakeDoc.documentElement.classList.contains('perf-lite'), true, 'Restored perfLiteMode must re-apply perf-lite class');
 
-// 4d. Live OBD2 Alternator & Battery Guard (debounce, alerts, visual badges, hysteresis, toggle)
+// 4d. Live OBD2 Alternator & Battery Guard (GM RVC calibrated: debounce, alerts, visual badges, hysteresis, toggle)
 const t0 = 1_700_000_000_000;
-vm.runInContext('state.obdConnected = true; state.voltageGuardEnabled = true; state.rpm = 1800; state.voltage = 12.5; state.tab = "cockpit";', sandbox);
-// Brief dip (<15s) must NOT trigger false alarm
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0})`, sandbox), '', 'Initial low-voltage tick must start debounce without alerting');
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 10000})`, sandbox), '', '10s dip (<15s) must NOT trigger alternator alert');
-// Sustained >=15s low voltage while running -> alt_low
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 16000})`, sandbox), 'alt_low', 'Sustained <13.0V while running (>=15s) must trigger alt_low');
+vm.runInContext('state.obdConnected = true; state.voltageGuardEnabled = true; state.rpm = 1800; state.voltage = 12.7; state.tab = "cockpit";', sandbox);
+// Normal GM RVC Eco cruising (12.5V–13.3V) must NEVER alert!
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0})`, sandbox), '', 'GM RVC Eco 12.7V must NOT alert');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 60000})`, sandbox), '', 'Sustained GM RVC Eco 12.7V must remain silent');
+vm.runInContext('updateCockpitProTelemetryUI();', sandbox);
+assert.equal(els.get('ck-fs-batt-state').textContent, 'RVC Eco', 'GM RVC Eco 12.7V while running must show RVC Eco badge');
+
+// Real alternator failure: <12.2V sustained >=35s
+vm.runInContext('state.voltage = 11.9;', sandbox);
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 70000})`, sandbox), '', 'Initial low-voltage tick must start 35s debounce');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 95000})`, sandbox), '', '25s dip (<35s) must NOT trigger alternator alert');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 106000})`, sandbox), 'alt_low', 'Sustained <12.2V while running (>=35s) must trigger alt_low');
 vm.runInContext('renderFastTelemetryTick(); updateCockpitProTelemetryUI();', sandbox);
 assert.ok(els.get('home-batt-text').className.includes('text-rose-400'), 'alt_low must tint Home battery readout rose');
 assert.equal(els.get('ck-fs-batt-state').textContent, 'Alt. FALLO!', 'alt_low must show Alt. FALLO! in Cockpit');
@@ -228,27 +234,27 @@ assert.ok(altLowNotif && altLowNotif.title.includes('Alerta Alternador'), 'alt_l
 
 // Healthy recovery clears alert
 vm.runInContext('state.voltage = 14.1;', sandbox);
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 20000})`, sandbox), '', 'Healthy 14.1V must clear alt_low immediately');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 115000})`, sandbox), '', 'Healthy 14.1V must clear alt_low immediately');
 vm.runInContext('renderFastTelemetryTick(); updateCockpitProTelemetryUI();', sandbox);
 assert.equal(els.get('ck-fs-batt-state').textContent, 'Alt. OK', 'Healthy 14.1V must restore Alt. OK badge');
 
-// Overvoltage >15.0V sustained >=10s -> alt_high
-vm.runInContext('state.rpm = 2400; state.voltage = 15.4;', sandbox);
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 70000})`, sandbox), '', 'Initial overvoltage tick starts 10s debounce');
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 81000})`, sandbox), 'alt_high', 'Sustained >15.0V (>=10s) must trigger alt_high');
+// Overvoltage >15.2V sustained >=15s -> alt_high
+vm.runInContext('state.rpm = 2400; state.voltage = 15.5;', sandbox);
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 800000})`, sandbox), '', 'Initial overvoltage tick starts 15s debounce');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 816000})`, sandbox), 'alt_high', 'Sustained >15.2V (>=15s) must trigger alt_high');
 vm.runInContext('updateCockpitProTelemetryUI();', sandbox);
 assert.equal(els.get('ck-fs-batt-state').textContent, 'Sobretensión!', 'alt_high must show Sobretensión! in Cockpit');
 
-// Low battery KOEO (engine off, <11.8V sustained >=12s) -> batt_low
+// Low battery KOEO (engine off, <11.7V sustained >=15s) -> batt_low
 vm.runInContext('state.rpm = 0; state.voltage = 11.4;', sandbox);
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 180000})`, sandbox), '', 'Transition to engine-off clears running alert and starts 12s batt_low debounce');
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 193000})`, sandbox), 'batt_low', 'Sustained <11.8V KOEO (>=12s) must trigger batt_low');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 1500000})`, sandbox), '', 'Transition to engine-off clears running alert and starts 15s batt_low debounce');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 1516000})`, sandbox), 'batt_low', 'Sustained <11.7V KOEO (>=15s) must trigger batt_low');
 vm.runInContext('renderFastTelemetryTick(); updateCockpitProTelemetryUI();', sandbox);
 assert.ok(els.get('home-batt-text').className.includes('text-amber-400'), 'batt_low must tint Home battery readout amber');
 assert.equal(els.get('ck-fs-batt-state').textContent, 'Bat. Baja!', 'batt_low must show Bat. Baja! in Cockpit');
 
 // Disabling guard clears active voltageAlert cleanly
 vm.runInContext('state.voltageGuardEnabled = false;', sandbox);
-assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 200000})`, sandbox), '', 'Disabling voltageGuardEnabled must immediately clear voltageAlert');
+assert.equal(vm.runInContext(`evaluateAlternatorBatteryGuard(${t0 + 1525000})`, sandbox), '', 'Disabling voltageGuardEnabled must immediately clear voltageAlert');
 
 console.log('ALL V1.1.18 PERF, GPU LITE & ALTERNATOR GUARD TESTS PASSED (100%)!');
