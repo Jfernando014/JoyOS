@@ -6213,6 +6213,8 @@
     body.is-native-car .joy-call-backdrop,
     html.is-native-car .joy-sys-backdrop,
     body.is-native-car .joy-sys-backdrop,
+    html.is-native-car .obd-ck-backdrop,
+    body.is-native-car .obd-ck-backdrop,
     html.is-native-car #pin-lock-overlay,
     body.is-native-car #pin-lock-overlay {
       border-radius: 0 !important;
@@ -7619,6 +7621,374 @@
       background: rgba(148, 163, 184, 0.07);
       margin-bottom: 7px;
     }
+
+    /* OBD-II Checkup Modal (100% Chrome 61 / 1024x600 overlap-proof, zero flex gap) */
+    .obd-ck-backdrop {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 98;
+      background: rgba(2, 6, 23, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 16px;
+      box-sizing: border-box;
+    }
+
+    .obd-ck-card {
+      width: 100%;
+      max-width: 780px;
+      height: 92%;
+      max-height: 620px;
+      display: flex;
+      flex-direction: column;
+      padding: 15px 18px;
+      border-radius: 24px;
+      box-sizing: border-box;
+      overflow: hidden;
+      color: var(--ink);
+    }
+
+    .obd-ck-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .obd-ck-header-main {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin-right: 12px;
+    }
+
+    .obd-ck-header-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .obd-ck-header-actions > * + * {
+      margin-left: 8px;
+    }
+
+    /* Block-flow scroll viewport prevents Chrome 61 flex-column crushing & overlap */
+    .obd-ck-body {
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 6px;
+      box-sizing: border-box;
+    }
+
+    .obd-ck-hero {
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      border-radius: 18px;
+      margin-bottom: 14px;
+      box-sizing: border-box;
+    }
+
+    .obd-ck-score {
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-right: 14px;
+      background: rgba(15, 23, 42, 0.35);
+    }
+
+    .theme-light .obd-ck-score {
+      background: rgba(255, 255, 255, 0.72);
+    }
+
+    .obd-ck-hero-info {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .obd-ck-section {
+      display: block;
+      margin-bottom: 14px;
+    }
+
+    .obd-ck-sec-title {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--mute);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin: 0 0 8px 2px;
+    }
+
+    .obd-ck-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-gap: 10px;
+      align-items: stretch;
+    }
+
+    .obd-ck-grid.is-single {
+      grid-template-columns: 1fr;
+    }
+
+    .obd-ck-item {
+      display: block;
+      padding: 11px 13px;
+      border-radius: 16px;
+      box-sizing: border-box;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .obd-ck-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .obd-ck-item-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin-right: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .obd-ck-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.3;
+      flex-shrink: 0;
+    }
+
+    .obd-ck-item-valrow {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+
+    .obd-ck-item-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-right: 8px;
+    }
+
+    .obd-ck-item-ref {
+      font-size: 10px;
+      color: var(--mute);
+    }
+
+    .obd-ck-item-detail {
+      display: block;
+      font-size: 11px;
+      line-height: 1.38;
+      color: var(--mute);
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .obd-ck-panel {
+      display: block;
+      padding: 12px 14px;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      box-sizing: border-box;
+    }
+
+    .obd-ck-panel:last-child {
+      margin-bottom: 2px;
+    }
+
+    .obd-ck-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .obd-ck-pills {
+      display: flex;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      margin-bottom: -6px;
+    }
+
+    .obd-ck-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.25;
+      margin: 0 6px 6px 0;
+    }
+
+    .obd-ck-rec {
+      display: block;
+      font-size: 12px;
+      line-height: 1.42;
+      color: var(--ink);
+      margin-top: 5px;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    /* Map Right Panel: Destino y Ruta (Recent Routes / Casa Fallback) */
+    .map-quick-dests-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      grid-gap: 8px;
+      width: 100%;
+    }
+
+    .map-quick-dests-grid.is-cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .map-quick-dests-grid.is-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .map-quick-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      min-width: 0;
+      padding: 8px 11px;
+      border-radius: 13px;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--ink);
+      text-align: left;
+      box-sizing: border-box;
+      transition: border-color 180ms ease, background 180ms ease, opacity 180ms ease;
+    }
+
+    .theme-light .map-quick-chip {
+      background: rgba(15, 23, 42, 0.04);
+    }
+
+    .map-quick-chip.is-active {
+      border-color: var(--accent);
+      background: rgba(var(--arc), 0.14);
+      box-shadow: 0 2px 10px rgba(var(--arc), 0.12);
+    }
+
+    .map-quick-chip-lead {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .map-quick-chip-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-right: 9px;
+      background: rgba(var(--arc), 0.14);
+      color: var(--accent);
+    }
+
+    .map-quick-dests-grid.is-cols-2 .map-quick-chip-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      margin-right: 7px;
+    }
+
+    .map-quick-dests-grid.is-cols-3 .map-quick-chip {
+      padding: 7px 9px;
+    }
+
+    .map-quick-dests-grid.is-cols-3 .map-quick-chip-icon {
+      display: none;
+    }
+
+    .map-quick-chip-text {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .map-quick-chip-title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .map-quick-chip.is-active .map-quick-chip-title {
+      color: var(--accent);
+    }
+
+    .map-quick-chip-sub {
+      font-size: 10px;
+      line-height: 1.25;
+      color: var(--mute);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .map-quick-chip-tag {
+      font-family: 'Sora', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--accent);
+      flex-shrink: 0;
+      margin-left: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(var(--arc), 0.12);
+    }
+
+    .map-quick-chip.is-active .map-quick-chip-tag {
+      background: var(--accent);
+      color: #020617;
+    }
+
+    .map-quick-dests-grid.is-cols-3 .map-quick-chip-tag {
+      margin-left: 6px;
+      padding: 2px 5px;
+      font-size: 10px;
+    }
   </style>
 </head>
 
@@ -8884,7 +9254,7 @@
                       <button type="button" id="ck-fs-checkup-btn" onclick="openObdCheckupModal(event)"
                         style="background:rgba(16,185,129,0.18);border:1px solid rgba(52,211,153,0.45);color:#34d399;"
                         class="pressable px-2.5 py-1 rounded-lg font-bold text-[11px] shrink-0">
-                        Pre-Viaje
+                        Chequeo
                       </button>
                       <button type="button" onclick="openObdDtcModal(event)"
                         class="pressable px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 font-bold text-[11px] shrink-0">
@@ -8917,7 +9287,7 @@
                 <button type="button" onclick="openObdCheckupModal(event)" id="ck-mini-checkup-btn"
                   style="border-color:rgba(52,211,153,0.42);"
                   class="pressable ethereal-pill rounded-full px-3 py-1 font-semibold text-emerald-400">
-                  Chequeo Pre-Viaje
+                  Chequeo
                 </button>
               </div>
 
@@ -9592,14 +9962,14 @@
           <!-- Right 5 Cols: ONLY Compact Quick Destinations ("IR A") + Expanded Protagonist Music Card (Z-Link removed!) -->
           <div id="map-right-col" class="col-span-5 flex flex-col justify-between gap-3 h-full min-h-0">
 
-            <!-- 1. COMPACT QUICK DESTINATIONS ("IR A" — Small, 1-row horizontal chips + voice button) -->
-            <div class="ethereal-card rounded-2xl px-4 py-3 flex flex-col gap-2.5 shrink-0">
-              <div class="flex items-center justify-between">
+            <!-- 1. COMPACT QUICK DESTINATIONS ("IR A" — Recent routes or Casa fallback + voice button) -->
+            <div class="ethereal-card rounded-2xl px-4 py-3 flex flex-col shrink-0">
+              <div class="flex items-center justify-between" style="margin-bottom: 10px;">
                 <span class="text-[11px] font-semibold tracking-wider uppercase text-[var(--mute)]">Destino y ruta · IR
                   A</span>
                 <button onclick="triggerVoiceNav()" id="home-voice-btn"
-                  class="pressable px-2.5 py-0.5 rounded-full bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] flex items-center gap-1.5 text-[11px] text-[var(--mute)] hover:text-[var(--ink)] transition-colors">
-                  <svg class="ic" style="width:13px;height:13px" viewBox="0 0 24 24">
+                  class="pressable px-2.5 py-0.5 rounded-full bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] flex items-center text-[11px] text-[var(--mute)] hover:text-[var(--ink)] transition-colors">
+                  <svg class="ic" style="width:13px;height:13px;margin-right:6px;" viewBox="0 0 24 24">
                     <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
                     <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
                     <line x1="12" y1="19" x2="12" y2="22" />
@@ -9608,35 +9978,22 @@
                 </button>
               </div>
 
-              <div class="grid grid-cols-3 gap-2 tabular-nums">
-                <!-- Chip 0: Waze -->
-                <button onclick="launchNavAppWithActiveDest('waze')" id="home-dest-0"
-                  class="pressable rounded-xl px-2.5 py-1.5 border border-[var(--accent)] bg-[var(--accent)]/15 text-left transition-all flex items-center justify-between shadow-sm">
-                  <div class="min-w-0">
-                    <div class="text-xs font-semibold truncate text-[var(--accent)]">Waze</div>
-                    <div id="map-chip-waze-sub" class="text-[10px] text-[var(--mute)] truncate">En vivo</div>
-                  </div>
-                  <span class="font-sora text-xs font-medium text-[var(--accent)] ml-1">GPS</span>
-                </button>
-
-                <!-- Chip 1: Google Maps -->
-                <button onclick="launchNavAppWithActiveDest('maps')" id="home-dest-1"
-                  class="pressable rounded-xl px-2.5 py-1.5 border border-[var(--line)] bg-current/5 text-left transition-all flex items-center justify-between opacity-85 hover:opacity-100">
-                  <div class="min-w-0">
-                    <div class="text-xs font-semibold truncate">Maps</div>
-                    <div id="map-chip-maps-sub" class="text-[10px] text-[var(--mute)] truncate">Rutas</div>
-                  </div>
-                  <span class="font-sora text-xs font-medium ml-1">GPS</span>
-                </button>
-
-                <!-- Chip 2: Fijar / Buscar Destino -->
-                <button onclick="openMapDestPicker(event)" id="home-dest-2"
-                  class="pressable rounded-xl px-2.5 py-1.5 border border-[var(--line)] bg-current/5 text-left transition-all flex items-center justify-between opacity-85 hover:opacity-100">
-                  <div class="min-w-0">
-                    <div id="map-chip-search-title" class="text-xs font-semibold truncate">Fijar</div>
-                    <div id="map-chip-search-sub" class="text-[10px] text-[var(--mute)] truncate">Buscar / Mapa</div>
-                  </div>
-                  <span class="font-sora text-xs font-medium ml-1">IR</span>
+              <div id="map-quick-dests-grid" class="map-quick-dests-grid tabular-nums">
+                <button type="button" onclick="triggerMapQuickHome(event)" id="map-quick-home-btn"
+                  class="pressable map-quick-chip">
+                  <span class="map-quick-chip-lead">
+                    <span class="map-quick-chip-icon">
+                      <svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24">
+                        <path d="M3 10.5L12 3l9 7.5" />
+                        <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+                      </svg>
+                    </span>
+                    <span class="map-quick-chip-text">
+                      <span class="map-quick-chip-title" style="display:block;">Casa</span>
+                      <span class="map-quick-chip-sub" style="display:block;">Toca para fijar tu dirección en el mapa</span>
+                    </span>
+                  </span>
+                  <span class="map-quick-chip-tag">FIJAR</span>
                 </button>
               </div>
             </div>
@@ -16836,7 +17193,7 @@
           { t: 'tog', l: 'Timbre sonoro en alertas críticas', v: true, d: 'Tono nativo suave solo sin música BT/Radio activa (nunca corta el audio Bluetooth)' },
           { h: 'Sensores, Odómetro y R5' },
           { t: 'info', l: 'Adaptador OBD2', v: 'Sin conexión OBD2' },
-          { t: 'act', l: 'Chequeo OBD2 Pre-Viaje (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
+          { t: 'act', l: 'Chequeo OBD2 (Balance completo)', b: 'Evaluar', d: 'Evalúa fallas, batería/alternador, refrigeración, mezcla LTFT y monitores ECU' },
           { t: 'info', l: 'Sensores de llantas', v: 'Sin receptor TPMS' },
           { t: 'info', l: 'Trip actual (Odómetro parcial)', v: '0,0 km' },
           { t: 'act', l: 'Historial de viajes (Trip Log)', b: 'Ver', d: 'Registro automático offline de trayectos, vel. máx, temp. motor y costo COP' },
@@ -17813,7 +18170,7 @@
             triggerBtAudioRecovery(b);
             return;
           }
-          if (x.l.includes('Chequeo OBD2 Pre-Viaje')) {
+          if (x.l.includes('Chequeo OBD2')) {
             openObdCheckupModal();
             return;
           }
@@ -20210,6 +20567,130 @@
       return `${hh}:${mm} ${ampm}`;
     }
 
+    let _lastMapQuickDestSig = '';
+
+    function isSameNavPlace(a, b) {
+      if (!a || !b || typeof a.lat !== 'number' || typeof a.lon !== 'number' || typeof b.lat !== 'number' || typeof b.lon !== 'number') {
+        return false;
+      }
+      if (haversineMeters(a.lat, a.lon, b.lat, b.lon) < 70) return true;
+      return !!(a.name && b.name && String(a.name).toLowerCase() === String(b.name).toLowerCase());
+    }
+
+    function getMapQuickRecentList() {
+      const src = Array.isArray(navState.recents) ? navState.recents : [];
+      const out = [];
+      for (let i = 0; i < src.length && out.length < 3; i++) {
+        const r = src[i];
+        if (!r || typeof r.lat !== 'number' || typeof r.lon !== 'number' || !r.name) continue;
+        if (out.some(function (x) { return isSameNavPlace(x, r); })) continue;
+        out.push(r);
+      }
+      return out;
+    }
+
+    function selectMapQuickRecent(idx, e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const list = getMapQuickRecentList();
+      const target = list[idx];
+      if (target) {
+        setJoyDestination(target);
+      } else {
+        openMapDestPicker(e);
+      }
+    }
+
+    function triggerMapQuickHome(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (navState.home && typeof navState.home.lat === 'number' && typeof navState.home.lon === 'number') {
+        setJoyDestination(navState.home);
+        return;
+      }
+      openMapDestPicker(e);
+      const statusEl = document.getElementById('map-dest-search-status');
+      if (statusEl) {
+        statusEl.textContent = 'Busca tu dirección o toca 📍 en el mapa y pulsa 🏠 para guardar Casa';
+      }
+    }
+
+    function renderMapQuickDestinations(lat, lon) {
+      const grid = document.getElementById('map-quick-dests-grid');
+      if (!grid) return;
+      const curLat = typeof lat === 'number' ? lat : lastGpsCoords[0];
+      const curLon = typeof lon === 'number' ? lon : lastGpsCoords[1];
+      const recents = getMapQuickRecentList();
+      const active = navState.activeDest || null;
+      const home = (navState.home && typeof navState.home.lat === 'number' && typeof navState.home.lon === 'number') ? navState.home : null;
+
+      const homeSvg = '<svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24">' +
+        '<path d="M3 10.5L12 3l9 7.5" />' +
+        '<path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />' +
+        '</svg>';
+      const pinSvg = '<svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24">' +
+        '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />' +
+        '<circle cx="12" cy="10" r="3" />' +
+        '</svg>';
+
+      if (recents.length === 0) {
+        const isHomeActive = !!(home && active && isSameNavPlace(home, active));
+        const homeDist = home ? formatNavDistance(haversineMeters(curLat, curLon, home.lat, home.lon)) : '';
+        const title = home ? ('Casa · ' + home.name) : 'Casa';
+        const sub = home
+          ? ((home.subtitle ? (home.subtitle + ' · ') : '') + homeDist)
+          : 'Toca para fijar tu dirección en el mapa';
+        const tag = isHomeActive ? 'ACTIVA' : (home ? 'IR' : 'FIJAR');
+        const sig = 'HOME|' + title + '|' + sub + '|' + tag;
+        if (sig === _lastMapQuickDestSig && grid.innerHTML) return;
+        _lastMapQuickDestSig = sig;
+        grid.className = 'map-quick-dests-grid tabular-nums';
+        grid.innerHTML =
+          '<button type="button" onclick="triggerMapQuickHome(event)" id="map-quick-home-btn" class="pressable map-quick-chip' + (isHomeActive ? ' is-active' : '') + '">' +
+            '<span class="map-quick-chip-lead">' +
+              '<span class="map-quick-chip-icon">' + homeSvg + '</span>' +
+              '<span class="map-quick-chip-text">' +
+                '<span class="map-quick-chip-title" style="display:block;">' + escapeNavHtml(title) + '</span>' +
+                '<span class="map-quick-chip-sub" style="display:block;">' + escapeNavHtml(sub) + '</span>' +
+              '</span>' +
+            '</span>' +
+            '<span class="map-quick-chip-tag">' + tag + '</span>' +
+          '</button>';
+        return;
+      }
+
+      const colsClass = recents.length === 1 ? '' : (recents.length === 2 ? ' is-cols-2' : ' is-cols-3');
+      const itemsMeta = recents.map(function (rec, idx) {
+        const isAct = !!(active && isSameNavPlace(rec, active));
+        const isHome = !!(home && isSameNavPlace(rec, home));
+        const distM = haversineMeters(curLat, curLon, rec.lat, rec.lon);
+        const distStr = formatNavDistance(distM);
+        const titleText = (recents.length === 3 && isHome) ? ('Casa · ' + rec.name) : rec.name;
+        const subText = recents.length === 1
+          ? ((rec.subtitle ? (rec.subtitle + ' · ') : '') + distStr)
+          : (isAct ? ('En ruta · ' + distStr) : distStr);
+        const tagText = isAct ? 'ACTIVA' : 'IR';
+        return { idx: idx, isAct: isAct, isHome: isHome, title: titleText, sub: subText, tag: tagText };
+      });
+      const sig = 'REC|' + recents.length + '|' + itemsMeta.map(function (m) {
+        return m.title + '~' + m.sub + '~' + m.tag + '~' + (m.isHome ? '1' : '0');
+      }).join('|');
+      if (sig === _lastMapQuickDestSig && grid.innerHTML) return;
+      _lastMapQuickDestSig = sig;
+
+      grid.className = 'map-quick-dests-grid' + colsClass + ' tabular-nums';
+      grid.innerHTML = itemsMeta.map(function (m) {
+        return '<button type="button" onclick="selectMapQuickRecent(' + m.idx + ', event)" id="map-quick-recent-' + m.idx + '" class="pressable map-quick-chip' + (m.isAct ? ' is-active' : '') + '">' +
+          '<span class="map-quick-chip-lead">' +
+            '<span class="map-quick-chip-icon">' + (m.isHome ? homeSvg : pinSvg) + '</span>' +
+            '<span class="map-quick-chip-text">' +
+              '<span class="map-quick-chip-title" style="display:block;">' + escapeNavHtml(m.title) + '</span>' +
+              '<span class="map-quick-chip-sub" style="display:block;">' + escapeNavHtml(m.sub) + '</span>' +
+            '</span>' +
+          '</span>' +
+          '<span class="map-quick-chip-tag">' + m.tag + '</span>' +
+        '</button>';
+      }).join('');
+    }
+
     function syncNavTelemetryToHUD(lat, lon) {
       const mapTurnPill = document.getElementById('map-turn-pill');
       const mapTurnIconBox = document.getElementById('map-turn-icon-box');
@@ -20222,15 +20703,15 @@
       const mapGnavEta = document.getElementById('map-gnav-eta');
       const mapGnavSub = document.getElementById('map-gnav-sub');
       const clearBtn = document.getElementById('map-clear-dest-btn');
-      const wazeSub = document.getElementById('map-chip-waze-sub');
-      const mapsSub = document.getElementById('map-chip-maps-sub');
-      const searchTitle = document.getElementById('map-chip-search-title');
-      const searchSub = document.getElementById('map-chip-search-sub');
       const favHomeBadge = document.getElementById('map-fav-home-badge');
       const favWorkBadge = document.getElementById('map-fav-work-badge');
 
       if (favHomeBadge) favHomeBadge.textContent = navState.home ? navState.home.name : 'Sin fijar';
       if (favWorkBadge) favWorkBadge.textContent = navState.work ? navState.work.name : 'Sin fijar';
+
+      const curLat = typeof lat === 'number' ? lat : lastGpsCoords[0];
+      const curLon = typeof lon === 'number' ? lon : lastGpsCoords[1];
+      renderMapQuickDestinations(curLat, curLon);
 
       const dest = navState.activeDest;
       if (!dest) {
@@ -20251,10 +20732,6 @@
         if (mapNextPreview) { mapNextPreview.classList.add('hidden'); mapNextPreview.textContent = ''; }
         if (mapNavEtaBar) { mapNavEtaBar.classList.add('hidden'); mapNavEtaBar.classList.remove('flex'); }
         if (clearBtn) clearBtn.classList.add('hidden');
-        if (wazeSub) wazeSub.textContent = 'En vivo';
-        if (mapsSub) mapsSub.textContent = 'Rutas';
-        if (searchTitle) searchTitle.textContent = 'Fijar';
-        if (searchSub) searchSub.textContent = 'Buscar / Mapa';
         setTurnSvgDirection('search');
         return;
       }
@@ -20274,13 +20751,7 @@
       if (mapEtaBadge) mapEtaBadge.style.color = '#ecfdf5';
       if (mapTurnStreet) mapTurnStreet.style.color = '#ffffff';
       if (clearBtn) clearBtn.classList.remove('hidden');
-      if (wazeSub) wazeSub.textContent = 'Ir al destino';
-      if (mapsSub) mapsSub.textContent = 'Ir al destino';
-      if (searchTitle) searchTitle.textContent = 'Cambiar';
-      if (searchSub) searchSub.textContent = dest.name;
 
-      const curLat = typeof lat === 'number' ? lat : lastGpsCoords[0];
-      const curLon = typeof lon === 'number' ? lon : lastGpsCoords[1];
       const straightRemM = haversineMeters(curLat, curLon, dest.lat, dest.lon);
 
       if (straightRemM < 45) {
@@ -22350,28 +22821,29 @@
       if (!ov) {
         ov = document.createElement('div');
         ov.id = 'obd-dtc-modal-overlay';
-        ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9990;background:rgba(2,6,23,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+        ov.className = 'obd-ck-backdrop';
+        ov.style.zIndex = '97';
         ov.onclick = function (ev) { if (ev.target === ov) closeObdDtcModal(); };
         ov.innerHTML =
-          '<div class="ethereal-card rounded-3xl p-5 flex flex-col gap-3" style="width:100%;max-width:540px;max-height:82vh;">' +
-            '<div class="flex items-center justify-between gap-2">' +
-              '<div>' +
+          '<div class="ethereal-card rounded-3xl p-5 flex flex-col" style="width:100%;max-width:540px;max-height:84%;color:var(--ink);">' +
+            '<div class="flex items-center justify-between" style="margin-bottom:12px;">' +
+              '<div style="flex:1 1 auto;min-width:0;margin-right:10px;">' +
                 '<h3 class="font-sora text-base font-bold text-[var(--ink)]">Escáner Check Engine (OBD-II)</h3>' +
                 '<p id="obd-dtc-modal-sub" class="text-xs text-[var(--mute)] mt-0.5">Lectura directa de fallas confirmadas (Modo 03) y pendientes (Modo 07)</p>' +
               '</div>' +
-              '<button type="button" onclick="closeObdDtcModal()" class="pressable w-8 h-8 rounded-full bt-soft-item flex items-center justify-center text-sm font-bold">✕</button>' +
+              '<button type="button" onclick="closeObdDtcModal()" class="pressable w-8 h-8 rounded-full bt-soft-item flex items-center justify-center text-sm font-bold shrink-0">✕</button>' +
             '</div>' +
-            '<div id="obd-dtc-results-box" style="max-height:220px;" class="overflow-y-auto flex flex-col gap-2 py-1"></div>' +
-            '<div class="text-[11px] text-[var(--mute)] leading-snug">Nota técnica: Vgate iCar Pro lee toda la ECU del motor vía OBD-II estándar (RPM, velocidad, acelerador, carga, MAP, voltaje, fallas). Luces y puertas van por red de carrocería (CANBUS aparte).</div>' +
-            '<div class="flex items-center justify-between gap-2 pt-1 flex-wrap">' +
+            '<div id="obd-dtc-results-box" style="max-height:220px;display:block;overflow-y:auto;margin-bottom:10px;padding-right:4px;"></div>' +
+            '<div class="text-[11px] text-[var(--mute)] leading-snug" style="margin-bottom:12px;">Nota técnica: Vgate iCar Pro lee toda la ECU del motor vía OBD-II estándar (RPM, velocidad, acelerador, carga, MAP, voltaje, fallas). Luces y puertas van por red de carrocería (CANBUS aparte).</div>' +
+            '<div class="flex items-center justify-between flex-wrap" style="padding-top:4px;">' +
               '<button type="button" id="btn-obd-dtc-clear" onclick="clearObdDtcsFromModal()" class="pressable px-3 py-2 rounded-xl border border-[var(--line)] text-xs font-semibold text-amber-400">Borrar códigos</button>' +
-              '<div class="flex items-center gap-2">' +
-                '<button type="button" onclick="closeObdDtcModal(); openObdCheckupModal();" style="border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.16);color:#34d399;" class="pressable px-3.5 py-2 rounded-xl text-xs font-bold">Balance Pre-Viaje ↗</button>' +
+              '<div class="obd-ck-header-actions">' +
+                '<button type="button" onclick="closeObdDtcModal(); openObdCheckupModal();" style="border:1px solid rgba(52,211,153,0.45);background:rgba(16,185,129,0.16);color:#34d399;" class="pressable px-3.5 py-2 rounded-xl text-xs font-bold">Chequeo OBD-II ↗</button>' +
                 '<button type="button" id="btn-obd-dtc-scan" onclick="runObdDtcScan()" class="pressable px-4 py-2 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Escanear ahora</button>' +
               '</div>' +
             '</div>' +
           '</div>';
-        document.body.appendChild(ov);
+        (document.getElementById('tablet-viewport') || document.body).appendChild(ov);
       }
       ov.style.display = 'flex';
       runObdDtcScan();
@@ -22435,10 +22907,10 @@
       }
       let html = '';
       stored.forEach(item => {
-        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-mono font-bold text-xs text-amber-400">${escapeObdHtml(item.code)} · Confirmada</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
+        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between" style="margin-bottom:8px;"><div class="min-w-0"><div class="font-mono font-bold text-xs text-amber-400">${escapeObdHtml(item.code)} · Confirmada</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
       });
       pending.forEach(item => {
-        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between gap-3"><div class="min-w-0"><div class="font-mono font-bold text-xs text-cyan-300">${escapeObdHtml(item.code)} · Pendiente</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
+        html += `<div class="bt-soft-item px-3.5 py-2.5 flex items-center justify-between" style="margin-bottom:8px;"><div class="min-w-0"><div class="font-mono font-bold text-xs text-cyan-300">${escapeObdHtml(item.code)} · Pendiente</div><div class="text-xs text-[var(--ink)] mt-0.5">${escapeObdHtml(item.desc)}</div></div></div>`;
       });
       box.innerHTML = html;
     };
@@ -22456,7 +22928,7 @@
       }
     };
 
-    // --- OBD2 FULL PRE-TRIP HEALTH CHECKUP & BALANCE MODAL ---
+    // --- OBD2 FULL HEALTH CHECKUP & BALANCE MODAL (Chrome 61 / 1024x600 overlap-proof) ---
     let _lastObdCheckupReport = safeGetStorage('joyos_last_obd_checkup_v1') || null;
     let _obdCheckupRunning = false;
 
@@ -22466,23 +22938,23 @@
       if (!ov) {
         ov = document.createElement('div');
         ov.id = 'obd-checkup-overlay';
-        ov.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9992;background:rgba(2,6,23,0.82);display:flex;align-items:center;justify-content:center;padding:14px;';
+        ov.className = 'obd-ck-backdrop';
         ov.onclick = function (ev) { if (ev.target === ov) closeObdCheckupModal(); };
         ov.innerHTML =
-          '<div class="ethereal-card rounded-3xl p-4 flex flex-col" style="width:100%;max-width:760px;max-height:88vh;gap:12px;">' +
-            '<div class="flex items-center justify-between gap-2 shrink-0">' +
-              '<div class="min-w-0">' +
-                '<h3 class="font-sora text-base font-bold text-[var(--ink)]">Chequeo Pre-Viaje · Balance Completo OBD-II</h3>' +
-                '<p id="obd-checkup-sub" class="text-xs text-[var(--mute)] mt-0.5">Fallas activas/pendientes, batería/alternador, refrigeración, mezcla LTFT/STFT, vacío, O2 y monitores ECU</p>' +
+          '<div class="ethereal-card obd-ck-card">' +
+            '<div class="obd-ck-header">' +
+              '<div class="obd-ck-header-main">' +
+                '<h3 class="font-sora text-base font-bold text-[var(--ink)] truncate">Chequeo · Balance Completo OBD-II</h3>' +
+                '<p id="obd-checkup-sub" class="text-xs text-[var(--mute)] mt-0.5 truncate">Fallas activas/pendientes, batería/alternador, refrigeración, mezcla LTFT/STFT, vacío, O2 y monitores ECU</p>' +
               '</div>' +
-              '<div class="flex items-center gap-2 shrink-0">' +
+              '<div class="obd-ck-header-actions">' +
                 '<button type="button" id="btn-obd-checkup-run" onclick="runObdHealthCheckup()" class="pressable px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-slate-950 font-bold text-xs shadow">Evaluar ahora</button>' +
                 '<button type="button" onclick="closeObdCheckupModal()" class="pressable w-8 h-8 rounded-full bt-soft-item flex items-center justify-center text-sm font-bold">✕</button>' +
               '</div>' +
             '</div>' +
-            '<div id="obd-checkup-body" style="flex:1;min-height:0;overflow-y:auto;padding-right:4px;" class="flex flex-col gap-3"></div>' +
+            '<div id="obd-checkup-body" class="obd-ck-body"></div>' +
           '</div>';
-        document.body.appendChild(ov);
+        (document.getElementById('tablet-viewport') || document.body).appendChild(ov);
       }
       ov.style.display = 'flex';
       if (state.obdConnected || !(window.AndroidBridge && typeof window.AndroidBridge.runObdHealthCheckupAsync === 'function')) {
@@ -22509,9 +22981,9 @@
       if (sub) sub.textContent = 'Leyendo todos los subsistemas de la ECU (Fallas, Alternador, Refrigeración, LTFT/STFT, O2, Monitores)...';
       if (body) {
         body.innerHTML =
-          '<div class="bt-soft-item rounded-2xl p-6 text-center flex flex-col items-center gap-2">' +
-            '<div class="text-sm font-bold text-[var(--accent)]">Analizando ECU del Chevrolet Joy...</div>' +
-            '<div class="text-xs text-[var(--mute)]">Consultando códigos (03/07/0A), voltaje interno ECU, mezcla largo plazo (LTFT), vacío MAP, sensor O2 y monitores de emisiones (~4 seg).</div>' +
+          '<div class="bt-soft-item obd-ck-panel text-center" style="padding:24px 18px;">' +
+            '<div class="text-sm font-bold text-[var(--accent)]" style="margin-bottom:6px;">Analizando ECU del Chevrolet Joy...</div>' +
+            '<div class="text-xs text-[var(--mute)] leading-relaxed">Consultando códigos (03/07/0A), voltaje interno ECU, mezcla largo plazo (LTFT), vacío MAP, sensor O2 y monitores de emisiones (~4 seg).</div>' +
           '</div>';
       }
       if (window.AndroidBridge && typeof window.AndroidBridge.runObdHealthCheckupAsync === 'function') {
@@ -22594,11 +23066,11 @@
       if (!body) return;
       if (!res || !res.ok) {
         if (sub) sub.textContent = 'No se pudo completar el chequeo OBD2';
-        let errHtml = '<div class="bt-soft-item rounded-2xl p-5 text-center flex flex-col items-center gap-2">' +
-          '<div class="text-sm font-bold text-amber-400">' + escapeObdHtml((res && res.error) ? res.error : 'Adaptador OBD2 no conectado') + '</div>' +
-          '<div class="text-xs text-[var(--mute)]">Asegúrate de tener el Vgate iCar Pro conectado y el switch del carro en ON o motor encendido.</div>';
+        let errHtml = '<div class="bt-soft-item obd-ck-panel text-center" style="padding:22px 16px;">' +
+          '<div class="text-sm font-bold text-amber-400" style="margin-bottom:6px;">' + escapeObdHtml((res && res.error) ? res.error : 'Adaptador OBD2 no conectado') + '</div>' +
+          '<div class="text-xs text-[var(--mute)] leading-relaxed">Asegúrate de tener el Vgate iCar Pro conectado y el switch del carro en ON o motor encendido.</div>';
         if (_lastObdCheckupReport && _lastObdCheckupReport.ok) {
-          errHtml += '<button type="button" onclick="renderObdHealthCheckupReport(_lastObdCheckupReport, true)" class="pressable mt-2 px-3.5 py-1.5 rounded-xl border border-[var(--line)] text-xs font-semibold text-[var(--accent)]">Ver último balance guardado (' + escapeObdHtml(formatCheckupTime(_lastObdCheckupReport.timestamp)) + ')</button>';
+          errHtml += '<button type="button" onclick="renderObdHealthCheckupReport(_lastObdCheckupReport, true)" class="pressable px-3.5 py-1.5 rounded-xl border border-[var(--line)] text-xs font-semibold text-[var(--accent)]" style="margin-top:12px;">Ver último balance guardado (' + escapeObdHtml(formatCheckupTime(_lastObdCheckupReport.timestamp)) + ')</button>';
         }
         errHtml += '</div>';
         body.innerHTML = errHtml;
@@ -22621,17 +23093,15 @@
       let html = '';
 
       // 1. Verdict & Score Hero Card
-      html += '<div class="rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap" style="background:' + vBg + ';border:1px solid ' + vColor + ';">' +
-        '<div class="flex items-center gap-3.5 min-w-0">' +
-          '<div style="width:60px;height:60px;border-radius:18px;border:2px solid ' + vColor + ';display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;background:rgba(15,23,42,0.35);">' +
-            '<span class="font-sora text-xl font-bold tabular-nums" style="color:' + vColor + ';line-height:1;">' + score + '</span>' +
-            '<span class="text-[10px] opacity-75">/ 100</span>' +
-          '</div>' +
-          '<div class="min-w-0">' +
-            '<div class="font-sora text-sm font-bold" style="color:' + vColor + ';">' + vIcon + ' ' + escapeObdHtml(res.verdictTitle || 'BALANCE OBD-II') + '</div>' +
-            '<div class="text-xs text-[var(--ink)] mt-0.5">' + escapeObdHtml(res.verdictSubtitle || '') + '</div>' +
-            '<div class="text-[11px] text-[var(--mute)] mt-1">' + escapeObdHtml(engineLabel) + ' · OK: ' + (res.okCount || 0) + ' · Atención: ' + (res.warnCount || 0) + ' · Fallas: ' + (res.failCount || 0) + '</div>' +
-          '</div>' +
+      html += '<div class="obd-ck-hero" style="background:' + vBg + ';border:1px solid ' + vColor + ';">' +
+        '<div class="obd-ck-score" style="border:2px solid ' + vColor + ';">' +
+          '<span class="font-sora text-xl font-bold tabular-nums" style="color:' + vColor + ';line-height:1;">' + score + '</span>' +
+          '<span class="text-[10px] opacity-75" style="margin-top:2px;">/ 100</span>' +
+        '</div>' +
+        '<div class="obd-ck-hero-info">' +
+          '<div class="font-sora text-sm font-bold" style="color:' + vColor + ';">' + vIcon + ' ' + escapeObdHtml(res.verdictTitle || 'BALANCE OBD-II') + '</div>' +
+          '<div class="text-xs text-[var(--ink)] leading-snug" style="margin-top:3px;">' + escapeObdHtml(res.verdictSubtitle || '') + '</div>' +
+          '<div class="text-[11px] text-[var(--mute)]" style="margin-top:5px;">' + escapeObdHtml(engineLabel) + ' · OK: ' + (res.okCount || 0) + ' · Atención: ' + (res.warnCount || 0) + ' · Fallas: ' + (res.failCount || 0) + '</div>' +
         '</div>' +
       '</div>';
 
@@ -22640,24 +23110,24 @@
       const pending = Array.isArray(res.pendingDtcs) ? res.pendingDtcs : [];
       const permanent = Array.isArray(res.permanentDtcs) ? res.permanentDtcs : [];
       if (stored.length > 0 || pending.length > 0 || permanent.length > 0) {
-        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-2" style="border:1px solid rgba(245,158,11,0.4);">' +
-          '<div class="flex items-center justify-between gap-2">' +
+        html += '<div class="bt-soft-item obd-ck-panel" style="border:1px solid rgba(245,158,11,0.4);">' +
+          '<div class="obd-ck-panel-head">' +
             '<span class="text-xs font-bold text-amber-400">Códigos de falla encontrados en ECU</span>' +
-            '<button type="button" onclick="clearObdDtcsFromModal()" class="pressable px-2.5 py-1 rounded-lg border border-[var(--line)] text-[11px] font-semibold text-amber-400">Borrar (Modo 04)</button>' +
+            '<button type="button" onclick="clearObdDtcsFromModal()" class="pressable px-2.5 py-1 rounded-lg border border-[var(--line)] text-[11px] font-semibold text-amber-400 shrink-0">Borrar (Modo 04)</button>' +
           '</div>';
         stored.forEach(function (d) {
-          html += '<div class="text-xs"><b class="font-mono text-rose-400">' + escapeObdHtml(d.code) + ' (Activa):</b> ' + escapeObdHtml(d.desc) + '</div>';
+          html += '<div class="obd-ck-rec"><b class="font-mono text-rose-400">' + escapeObdHtml(d.code) + ' (Activa):</b> ' + escapeObdHtml(d.desc) + '</div>';
         });
         pending.forEach(function (d) {
-          html += '<div class="text-xs"><b class="font-mono text-amber-400">' + escapeObdHtml(d.code) + ' (Pendiente):</b> ' + escapeObdHtml(d.desc) + '</div>';
+          html += '<div class="obd-ck-rec"><b class="font-mono text-amber-400">' + escapeObdHtml(d.code) + ' (Pendiente):</b> ' + escapeObdHtml(d.desc) + '</div>';
         });
         permanent.forEach(function (d) {
-          html += '<div class="text-xs"><b class="font-mono text-cyan-300">' + escapeObdHtml(d.code) + ' (Permanente):</b> ' + escapeObdHtml(d.desc) + '</div>';
+          html += '<div class="obd-ck-rec"><b class="font-mono text-cyan-300">' + escapeObdHtml(d.code) + ' (Permanente):</b> ' + escapeObdHtml(d.desc) + '</div>';
         });
         html += '</div>';
       }
 
-      // 3. Categorized Diagnostic Checks Grid
+      // 3. Categorized Diagnostic Checks Grid (Chrome 61 grid-gap + single-item full span)
       const checks = Array.isArray(res.checks) ? res.checks : [];
       const catMeta = [
         { id: 'electrico', label: '⚡ Batería y Alternador' },
@@ -22668,38 +23138,39 @@
       catMeta.forEach(function (cm) {
         const list = checks.filter(function (c) { return c && c.category === cm.id; });
         if (!list.length) return;
-        html += '<div class="flex flex-col gap-1.5">' +
-          '<div class="text-[11px] font-bold text-[var(--mute)] uppercase tracking-wider px-1">' + cm.label + '</div>' +
-          '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">';
+        const gridCls = list.length === 1 ? 'obd-ck-grid is-single' : 'obd-ck-grid';
+        html += '<div class="obd-ck-section">' +
+          '<div class="obd-ck-sec-title">' + cm.label + '</div>' +
+          '<div class="' + gridCls + '">';
         list.forEach(function (c) {
           const st = c.status || 'ok';
           const pillBg = st === 'fail' ? 'rgba(244,63,94,0.18)' : (st === 'warn' ? 'rgba(245,158,11,0.18)' : (st === 'na' ? 'rgba(148,163,184,0.14)' : 'rgba(34,197,94,0.16)'));
           const pillCol = st === 'fail' ? '#fb7185' : (st === 'warn' ? '#fbbf24' : (st === 'na' ? '#94a3b8' : '#34d399'));
           const pillTxt = st === 'fail' ? 'FALLA' : (st === 'warn' ? 'ATENCIÓN' : (st === 'na' ? 'N/D' : 'OK'));
-          html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-1">' +
-            '<div class="flex items-center justify-between gap-2">' +
-              '<span class="text-xs font-semibold text-[var(--ink)] truncate">' + escapeObdHtml(c.name) + '</span>' +
-              '<span style="background:' + pillBg + ';color:' + pillCol + ';padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;flex-shrink:0;">' + pillTxt + '</span>' +
+          html += '<div class="bt-soft-item obd-ck-item">' +
+            '<div class="obd-ck-item-top">' +
+              '<span class="obd-ck-item-name">' + escapeObdHtml(c.name) + '</span>' +
+              '<span class="obd-ck-badge" style="background:' + pillBg + ';color:' + pillCol + ';">' + pillTxt + '</span>' +
             '</div>' +
-            '<div class="flex items-baseline justify-between gap-2">' +
-              '<span class="font-sora text-sm font-bold tabular-nums text-[var(--ink)]">' + escapeObdHtml(c.value) + '</span>' +
-              '<span class="text-[10px] text-[var(--mute)] tabular-nums">Ref: ' + escapeObdHtml(c.normalRange || '--') + '</span>' +
+            '<div class="obd-ck-item-valrow">' +
+              '<span class="font-sora obd-ck-item-val tabular-nums">' + escapeObdHtml(c.value) + '</span>' +
+              '<span class="obd-ck-item-ref tabular-nums">Ref: ' + escapeObdHtml(c.normalRange || '--') + '</span>' +
             '</div>' +
-            '<div class="text-[11px] text-[var(--mute)] leading-snug">' + escapeObdHtml(c.detail || '') + '</div>' +
+            '<div class="obd-ck-item-detail">' + escapeObdHtml(c.detail || '') + '</div>' +
           '</div>';
         });
         html += '</div></div>';
       });
 
-      // 4. Readiness Monitors Compact Strip
+      // 4. Readiness Monitors Compact Strip (Chrome 61 pill margins, zero flex gap)
       const readiness = res.readiness;
       if (readiness && readiness.supported && Array.isArray(readiness.items) && readiness.items.length > 0) {
-        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-2">' +
-          '<div class="text-[11px] font-bold text-[var(--mute)] uppercase tracking-wider">Monitores de Emisiones y Autodiagnóstico (' + (readiness.readyCount || 0) + '/' + (readiness.totalCount || 0) + ')</div>' +
-          '<div class="flex items-center gap-1.5 flex-wrap">';
+        html += '<div class="bt-soft-item obd-ck-panel">' +
+          '<div class="obd-ck-sec-title" style="margin:0;">Monitores de Emisiones y Autodiagnóstico (' + (readiness.readyCount || 0) + '/' + (readiness.totalCount || 0) + ')</div>' +
+          '<div class="obd-ck-pills">';
         readiness.items.forEach(function (m) {
           const okM = !!m.ready;
-          html += '<span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background:' +
+          html += '<span class="obd-ck-pill" style="background:' +
             (okM ? 'rgba(34,197,94,0.14)' : 'rgba(245,158,11,0.14)') + ';color:' +
             (okM ? '#34d399' : '#fbbf24') + ';">' + (okM ? '✓ ' : '⏳ ') + escapeObdHtml(m.name) + '</span>';
         });
@@ -22709,15 +23180,16 @@
       // 5. Actionable Recommendations Card
       const recs = Array.isArray(res.recommendations) ? res.recommendations : [];
       if (recs.length > 0) {
-        html += '<div class="bt-soft-item rounded-2xl p-3 flex flex-col gap-1.5">' +
-          '<div class="text-[11px] font-bold text-[var(--accent)] uppercase tracking-wider">Balance y Recomendaciones Pre-Viaje</div>';
+        html += '<div class="bt-soft-item obd-ck-panel">' +
+          '<div class="obd-ck-sec-title" style="color:var(--accent);margin:0 0 6px 0;">Balance y Recomendaciones</div>';
         recs.forEach(function (r) {
-          html += '<div class="text-xs text-[var(--ink)] leading-snug">• ' + escapeObdHtml(r) + '</div>';
+          html += '<div class="obd-ck-rec">• ' + escapeObdHtml(r) + '</div>';
         });
         html += '</div>';
       }
 
       body.innerHTML = html;
+      body.scrollTop = 0;
     }
 
     window.onObdHealthCheckupResult = function (res) {
@@ -23318,12 +23790,6 @@
       }
 
       renderMapNavHUD();
-      const searchChip = document.getElementById('home-dest-2');
-      if (searchChip) {
-        searchChip.className = navState.activeDest
-          ? 'pressable rounded-xl px-2.5 py-1.5 border border-[var(--accent)] bg-[var(--accent)]/15 text-left transition-all flex items-center justify-between shadow-sm'
-          : 'pressable rounded-xl px-2.5 py-1.5 border border-[var(--line)] bg-current/5 text-left transition-all flex items-center justify-between opacity-85 hover:opacity-100';
-      }
 
       // Sync Settings View (Card 1: Bluetooth, Card 2: Equalizer, Card 3: Información del Sistema)
       const btBadge = document.getElementById('bt-card-status-badge');
