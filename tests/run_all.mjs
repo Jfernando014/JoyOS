@@ -31,6 +31,7 @@ const CANONICAL_SUITES = [
   'verify_v1121_colombia_holidays.mjs',
   'verify_v1122_rvc_audio_shield.mjs',
   'verify_v1124_map_gpu_turbo.mjs',
+  'verify_v1125_checkup_layout_recent_routes.mjs',
 ];
 
 let passed = 0;

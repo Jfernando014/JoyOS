@@ -48,8 +48,8 @@ assert.ok(bridgeKt.includes('fun runObdHealthCheckupAsync(): Boolean') && mainKt
 
 // 4. Chrome 61 compatibility & Pre-Trip Checkup UI entry points
 assert.ok(!html.includes('position:fixed;inset:0;'), 'Modals must NOT use Chrome 87+ CSS inset:0 shorthand');
-assert.ok(html.includes('id="ck-mini-checkup-btn"') && html.includes('id="ck-fs-checkup-btn"') && html.includes('Chequeo OBD2 Pre-Viaje'),
-  'Pre-Trip Checkup must be reachable from Cockpit, Fullscreen Cockpit, and Más Ajustes -> Vehículo');
+assert.ok(html.includes('id="ck-mini-checkup-btn"') && html.includes('id="ck-fs-checkup-btn"') && html.includes('Chequeo OBD2 (Balance completo)'),
+  'OBD2 Checkup must be reachable from Cockpit, Fullscreen Cockpit, and Más Ajustes -> Vehículo');
 
 // 5. Runtime JS VM verification of Pre-Trip Checkup modal (ready, caution, critical, cached fallback)
 const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
