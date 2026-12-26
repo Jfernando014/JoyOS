@@ -17,6 +17,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.graphics.Rect
 import android.location.LocationManager
 import android.media.AudioManager
@@ -73,6 +78,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -3008,17 +3014,133 @@ class MainActivity : ComponentActivity() {
         return urls.distinct()
     }
 
+    private val joyStyleParamRegex = Regex("[?&]joyStyle=(night|asphalt|silver|amber)(?:&|$)", RegexOption.IGNORE_CASE)
+
+    private fun extractJoyStyleParam(url: String): String {
+        val m = joyStyleParamRegex.find(url) ?: return ""
+        return m.groupValues.getOrNull(1)?.lowercase(Locale.ROOT) ?: ""
+    }
+
+    private fun stripJoyStyleParam(url: String): String {
+        val cleaned = url
+            .replace(Regex("([?&])joyStyle=[a-zA-Z0-9_-]+&"), "$1")
+            .replace(Regex("[?&]joyStyle=[a-zA-Z0-9_-]+$"), "")
+        return cleaned
+    }
+
+    /**
+     * Pre-tints map tile bytes ONCE on IO thread using Android ColorMatrix so Chrome 61 / Mali-450
+     * renders Night, Asphalt, Silver, and Amber map styles with ZERO runtime CSS filter passes.
+     */
+    private fun tintMapTileBytes(rawBytes: ByteArray, style: String): Pair<ByteArray, String> {
+        if (style.isEmpty()) return rawBytes to detectImageMime(rawBytes)
+        var src: Bitmap? = null
+        var out: Bitmap? = null
+        return try {
+            src = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return rawBytes to detectImageMime(rawBytes)
+            val useAlpha = src.hasAlpha()
+            val cfg = if (useAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            out = Bitmap.createBitmap(src.width, src.height, cfg)
+            val canvas = Canvas(out)
+
+            val inv92 = ColorMatrix(
+                floatArrayOf(
+                    -0.84f, 0f, 0f, 0f, 234.6f,
+                    0f, -0.84f, 0f, 0f, 234.6f,
+                    0f, 0f, -0.84f, 0f, 234.6f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            val cm = ColorMatrix()
+            when (style) {
+                "night" -> {
+                    // Exact W3C invert(92%) followed by hue-rotate(180deg)
+                    cm.set(inv92)
+                    val hue180 = ColorMatrix(
+                        floatArrayOf(
+                            -0.574f, 1.430f, 0.144f, 0f, 0f,
+                            0.426f, 0.430f, 0.144f, 0f, 0f,
+                            0.426f, 1.430f, -0.856f, 0f, 0f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                    cm.postConcat(hue180)
+                }
+                "asphalt" -> {
+                    cm.setSaturation(0f)
+                    cm.postConcat(inv92)
+                }
+                "silver" -> {
+                    cm.setSaturation(0f)
+                }
+                "amber" -> {
+                    cm.set(inv92)
+                    val sepia60 = ColorMatrix(
+                        floatArrayOf(
+                            0.636f, 0.461f, 0.113f, 0f, 0f,
+                            0.209f, 0.812f, 0.101f, 0f, 0f,
+                            0.163f, 0.320f, 0.479f, 0f, 0f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                    cm.postConcat(sepia60)
+                }
+                else -> return rawBytes to detectImageMime(rawBytes)
+            }
+
+            val paint = Paint().apply {
+                colorFilter = ColorMatrixColorFilter(cm)
+                isFilterBitmap = false
+            }
+            canvas.drawBitmap(src, 0f, 0f, paint)
+
+            val baos = ByteArrayOutputStream(16 * 1024)
+            val mime = if (useAlpha) {
+                out.compress(Bitmap.CompressFormat.PNG, 90, baos)
+                "image/png"
+            } else {
+                out.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+                "image/jpeg"
+            }
+            val encoded = baos.toByteArray()
+            if (encoded.size > 64) encoded to mime else rawBytes to detectImageMime(rawBytes)
+        } catch (_: Throwable) {
+            rawBytes to detectImageMime(rawBytes)
+        } finally {
+            try { src?.recycle() } catch (_: Throwable) {}
+            try { out?.recycle() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun writeTileToDiskAtomic(cacheFile: File, bytes: ByteArray) {
+        val tmp = File(mapTileCacheDir, "${cacheFile.nameWithoutExtension}.tmp")
+        try {
+            tmp.writeBytes(bytes)
+            if (cacheFile.exists()) cacheFile.delete()
+            if (tmp.renameTo(cacheFile)) {
+                scheduleMapTilePruneIfNeeded()
+            } else {
+                try { tmp.delete() } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {
+            try { if (tmp.exists()) tmp.delete() } catch (_: Throwable) {}
+        }
+    }
+
     private fun serveCachedMapTile(originalUrl: String): WebResourceResponse? {
-        val key = fastTileKey(originalUrl)
+        val joyStyle = extractJoyStyleParam(originalUrl)
+        val cleanUrl = if (joyStyle.isNotEmpty()) stripJoyStyleParam(originalUrl) else originalUrl
+        val rawKey = fastTileKey(cleanUrl)
+        val key = if (joyStyle.isNotEmpty()) "${rawKey}_${joyStyle}" else rawKey
         val headers = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "max-age=1209600")
 
-        // 1. Instant RAM LruCache hit (0ms disk I/O)
+        // 1. Instant RAM LruCache hit (0ms disk I/O, already pre-tinted for style)
         val ramHit = tileRamCache.get(key)
         if (ramHit != null) {
             return WebResourceResponse(ramHit.mime, null, 200, "OK", headers, ByteArrayInputStream(ramHit.bytes))
         }
 
-        // 2. Persistent disk cache hit
+        // 2. Persistent disk cache hit for exact style
         val cacheFile = File(mapTileCacheDir, "$key.tile")
         val maxAgeMs = 14L * 24L * 3600L * 1000L
         val now = System.currentTimeMillis()
@@ -3036,35 +3158,52 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 3. Network fetch with automatic CDN fallback
-        for (candidate in buildTileFallbacks(originalUrl)) {
+        // 2b. Zero-network local style conversion if raw day tile is already cached on disk
+        val rawFile = File(mapTileCacheDir, "$rawKey.tile")
+        if (joyStyle.isNotEmpty() && rawFile.exists() && rawFile.length() > 64 && (now - rawFile.lastModified()) < maxAgeMs) {
+            try {
+                val rawData = rawFile.readBytes()
+                val (tintedBytes, tintedMime) = tintMapTileBytes(rawData, joyStyle)
+                tileRamCache.put(key, CachedTile(tintedBytes, tintedMime))
+                writeTileToDiskAtomic(cacheFile, tintedBytes)
+                return WebResourceResponse(tintedMime, null, 200, "OK", headers, ByteArrayInputStream(tintedBytes))
+            } catch (_: Throwable) {}
+        }
+
+        // 3. Network fetch with automatic CDN fallback (using clean URL without joyStyle)
+        for (candidate in buildTileFallbacks(cleanUrl)) {
             val fetched = fetchTileBytes(candidate)
             if (fetched != null) {
-                val (bytes, mime) = fetched
-                tileRamCache.put(key, CachedTile(bytes, mime))
-                val tmp = File(mapTileCacheDir, "$key.tmp")
-                try {
-                    tmp.writeBytes(bytes)
-                    if (cacheFile.exists()) cacheFile.delete()
-                    if (tmp.renameTo(cacheFile)) {
-                        scheduleMapTilePruneIfNeeded()
-                    } else {
-                        try { tmp.delete() } catch (_: Throwable) {}
-                    }
-                } catch (_: Throwable) {
-                    try { if (tmp.exists()) tmp.delete() } catch (_: Throwable) {}
+                val (rawBytes, rawMime) = fetched
+                val (finalBytes, finalMime) = if (joyStyle.isNotEmpty()) {
+                    tintMapTileBytes(rawBytes, joyStyle)
+                } else {
+                    rawBytes to rawMime
                 }
-                return WebResourceResponse(mime, null, 200, "OK", headers, ByteArrayInputStream(bytes))
+                tileRamCache.put(key, CachedTile(finalBytes, finalMime))
+                writeTileToDiskAtomic(cacheFile, finalBytes)
+                return WebResourceResponse(finalMime, null, 200, "OK", headers, ByteArrayInputStream(finalBytes))
             }
         }
 
-        // 4. Offline fallback: serve stale disk tile if present so previously visited routes stay visible
+        // 4. Offline fallback: serve stale disk tile (or tint stale raw tile) so visited routes stay visible
         if (cacheFile.exists() && cacheFile.length() > 64) {
             return try {
                 val data = cacheFile.readBytes()
                 val mime = detectImageMime(data)
                 tileRamCache.put(key, CachedTile(data, mime))
                 WebResourceResponse(mime, null, 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(data))
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        if (joyStyle.isNotEmpty() && rawFile.exists() && rawFile.length() > 64) {
+            return try {
+                val rawData = rawFile.readBytes()
+                val (tintedBytes, tintedMime) = tintMapTileBytes(rawData, joyStyle)
+                tileRamCache.put(key, CachedTile(tintedBytes, tintedMime))
+                writeTileToDiskAtomic(cacheFile, tintedBytes)
+                WebResourceResponse(tintedMime, null, 200, "OK", mapOf("Access-Control-Allow-Origin" to "*"), ByteArrayInputStream(tintedBytes))
             } catch (_: Throwable) {
                 null
             }

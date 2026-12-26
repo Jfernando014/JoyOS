@@ -6831,27 +6831,46 @@
       filter: brightness(96%) contrast(106%) saturate(110%);
     }
 
-    /* Native AC8227L / Mali-450 Lean Map Tile Filters (eliminates 5-pass GPU stalls) */
+    /* Native AC8227L / Mali-450 Zero-Filter Map Pipeline:
+       When AndroidBridge pre-tints tiles via Kotlin ColorMatrix (.native-tile-pretint),
+       ALL map styles run with filter: none (0 GPU filter passes per frame). */
     html.is-native-car .theme-light .joy-map-tiles,
     html.is-native-car [data-map-style="day"] .joy-map-tiles,
-    html.is-native-car [data-map-style="satellite"] .joy-map-tiles {
+    html.is-native-car [data-map-style="satellite"] .joy-map-tiles,
+    html.is-native-car.native-tile-pretint .theme-dark .joy-map-tiles,
+    html.is-native-car.native-tile-pretint [data-map-style="night"] .joy-map-tiles,
+    html.is-native-car.native-tile-pretint [data-map-style="asphalt"] .joy-map-tiles,
+    html.is-native-car.native-tile-pretint [data-map-style="silver"] .joy-map-tiles,
+    html.is-native-car.native-tile-pretint [data-map-style="amber"] .joy-map-tiles {
       filter: none !important;
     }
 
-    html.is-native-car [data-map-style="night"] .joy-map-tiles {
+    html.is-native-car:not(.native-tile-pretint) [data-map-style="night"] .joy-map-tiles {
       filter: invert(92%) hue-rotate(180deg) !important;
     }
 
-    html.is-native-car [data-map-style="asphalt"] .joy-map-tiles {
+    html.is-native-car:not(.native-tile-pretint) [data-map-style="asphalt"] .joy-map-tiles {
       filter: grayscale(100%) invert(92%) !important;
     }
 
-    html.is-native-car [data-map-style="silver"] .joy-map-tiles {
+    html.is-native-car:not(.native-tile-pretint) [data-map-style="silver"] .joy-map-tiles {
       filter: grayscale(100%) !important;
     }
 
-    html.is-native-car [data-map-style="amber"] .joy-map-tiles {
+    html.is-native-car:not(.native-tile-pretint) [data-map-style="amber"] .joy-map-tiles {
       filter: invert(92%) sepia(60%) !important;
+    }
+
+    /* Disable expensive backdrop-filter blur compositing over moving Leaflet map on Mali-450 */
+    html.is-native-car #view-map .map-dest-picker,
+    html.is-native-car #view-map .map-style-popover,
+    html.is-native-car #view-map .ethereal-card,
+    html.is-native-car #view-map .glass,
+    html.is-native-car #view-map .backdrop-blur-md,
+    html.is-native-car #view-map .backdrop-blur-lg,
+    html.is-native-car #view-map .backdrop-blur-xl {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
     }
 
     #interactive-map.pin-pick-active,
@@ -21139,23 +21158,49 @@
       renderMapStylePopover();
     }
 
-    function mountJoyMapTileLayers(tileGroup) {
+    function ensureOfflineGridLayerVisible() {
       if (!joyMap) return;
-      if (joyCurrentTileGroup === tileGroup && joyMapTileLayer) return;
-      joyCurrentTileGroup = tileGroup;
+      if (!joyOfflineGridLayer) {
+        joyOfflineGridLayer = createOfflineTacticalLayer();
+      }
+      if (typeof joyMap.hasLayer === 'function' && !joyMap.hasLayer(joyOfflineGridLayer)) {
+        joyOfflineGridLayer.addTo(joyMap);
+      }
+    }
+
+    function hideOfflineGridLayerIfNative() {
+      const isNativeCar = document.documentElement.classList.contains('is-native-car');
+      if (!isNativeCar || !joyMap || !joyOfflineGridLayer) return;
+      try {
+        if (typeof joyMap.hasLayer !== 'function' || joyMap.hasLayer(joyOfflineGridLayer)) {
+          joyMap.removeLayer(joyOfflineGridLayer);
+        }
+      } catch (e) { }
+    }
+
+    function mountJoyMapTileLayers(tileGroup, styleId) {
+      if (!joyMap) return;
+      const isNativePreTint = typeof window.AndroidBridge !== 'undefined';
+      const tintableStyles = ['night', 'asphalt', 'silver', 'amber'];
+      const activeTint = (isNativePreTint && tileGroup !== 'satellite' && tintableStyles.indexOf(styleId) !== -1) ? styleId : '';
+      const layerSig = tileGroup + '|' + activeTint;
+      if (joyCurrentTileGroup === layerSig && joyMapTileLayer) return;
+      joyCurrentTileGroup = layerSig;
       joyMapTileErrors = 0;
       joyMapFallbackUsed = false;
 
       if (joyMapTileLayer) { try { joyMap.removeLayer(joyMapTileLayer); } catch (e) { } joyMapTileLayer = null; }
       if (joyMapRefLayer) { try { joyMap.removeLayer(joyMapRefLayer); } catch (e) { } joyMapRefLayer = null; }
 
-      const tileProto = window.AndroidBridge ? 'http' : 'https';
+      const tileProto = isNativePreTint ? 'http' : 'https';
+      const styleAmp = activeTint ? ('&joyStyle=' + activeTint) : '';
+      const styleQ = activeTint ? ('?joyStyle=' + activeTint) : '';
       const primaryUrl = tileGroup === 'satellite'
         ? (tileProto + '://mt{s}.google.com/vt/lyrs=y&hl=es&x={x}&y={y}&z={z}')
-        : (tileProto + '://mt{s}.google.com/vt/lyrs=m&hl=es&x={x}&y={y}&z={z}');
+        : (tileProto + '://mt{s}.google.com/vt/lyrs=m&hl=es&x={x}&y={y}&z={z}' + styleAmp);
       const fallbackUrl = tileGroup === 'satellite'
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+        : ('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}' + styleQ);
 
       const isNativeCar = document.documentElement.classList.contains('is-native-car');
       const tileOptsBase = isNativeCar
@@ -21170,8 +21215,10 @@
         zIndex: 2
       }, tileOptsBase));
 
+      joyMapTileLayer.on('tileload', hideOfflineGridLayerIfNative);
       joyMapTileLayer.on('tileerror', () => {
         joyMapTileErrors++;
+        if (joyMapTileErrors >= 3) ensureOfflineGridLayerVisible();
         if (!joyMapFallbackUsed && joyMapTileErrors >= 3 && joyMap) {
           joyMapFallbackUsed = true;
           try { joyMap.removeLayer(joyMapTileLayer); } catch (e) { }
@@ -21181,7 +21228,9 @@
             maxZoom: 19,
             className: 'joy-map-tiles',
             zIndex: 2
-          }, tileOptsBase)).addTo(joyMap);
+          }, tileOptsBase));
+          joyMapTileLayer.on('tileload', hideOfflineGridLayerIfNative);
+          joyMapTileLayer.addTo(joyMap);
           if (tileGroup === 'satellite') {
             joyMapRefLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', Object.assign({
               maxNativeZoom: 18,
@@ -21214,7 +21263,7 @@
         const zoomLimit = meta.maxZoom || 19;
         if (typeof joyMap.setMaxZoom === 'function') joyMap.setMaxZoom(zoomLimit);
         if (joyMap.getZoom() > zoomLimit) joyMap.setZoom(zoomLimit);
-        mountJoyMapTileLayers(meta.tiles || 'streets');
+        mountJoyMapTileLayers(meta.tiles || 'streets', meta.id || 'night');
         if (changedEffective && joyOfflineGridLayer && typeof joyOfflineGridLayer.redraw === 'function') {
           joyOfflineGridLayer.redraw();
         }
@@ -21287,12 +21336,15 @@
           zoomAnimation: !isNativeCar,
           markerZoomAnimation: !isNativeCar,
           inertia: !isNativeCar,
+          zoomSnap: isNativeCar ? 1 : 0.5,
           preferCanvas: isNativeCar
         }).setView(lastGpsCoords, 15);
 
-        // Capa táctica offline garantizada debajo de las teselas online
-        joyOfflineGridLayer = createOfflineTacticalLayer();
-        joyOfflineGridLayer.addTo(joyMap);
+        // On native AC8227L avoid double-canvas overdraw: mount offline tactical grid lazily ONLY if tiles fail
+        if (!isNativeCar) {
+          joyOfflineGridLayer = createOfflineTacticalLayer();
+          joyOfflineGridLayer.addTo(joyMap);
+        }
 
         // Aplicar estilo y capas de mapa guardados (Noche, Asfalto, Cian, Ámbar, Día, Satélite)
         applyJoyMapStyle(false);
@@ -21445,7 +21497,10 @@
             const curCenter = joyMap.getCenter();
             const centerDriftM = haversineMeters(curCenter.lat, curCenter.lng, lat, lon);
             if (isNativeCar) {
-              if (centerDriftM > 4.0 && (nowGpsMs - (window._lastMapPanMs || 0) >= 800 || centerDriftM > 35)) {
+              const effSpd = obdSpeedLive ? state.speed : state.gpsSpeed;
+              const minDriftM = effSpd <= 2 ? 14.0 : 8.0;
+              const minIntervalMs = effSpd <= 2 ? 1800 : 1200;
+              if (centerDriftM > minDriftM && (nowGpsMs - (window._lastMapPanMs || 0) >= minIntervalMs || centerDriftM > 45)) {
                 window._lastMapPanMs = nowGpsMs;
                 try { joyMap.panTo(lastGpsCoords, { animate: false }); } catch (err) { }
               }
@@ -24029,6 +24084,9 @@
       if (isNative) {
         document.documentElement.classList.add('is-native-car');
         document.body.classList.add('is-native-car');
+        if (typeof window.AndroidBridge !== 'undefined') {
+          document.documentElement.classList.add('native-tile-pretint');
+        }
         const simPanel = document.getElementById('sim-widget-panel');
         if (simPanel) {
           simPanel.classList.add('hidden');
