@@ -1790,10 +1790,10 @@ class ObdBleManager(
         if (fuelPct >= 0) {
             val fStr = "$fuelPct%"
             if (fuelPct < 18) {
-                addCheck("mezcla", "Nivel de Combustible", fStr, "≥ 25% pre-viaje", "warn", "Nivel de gasolina bajo para iniciar viaje.", 8)
-                recommendations.put("Combustible bajo ($fStr) — recuerda tanquear antes de salir a carretera.")
+                addCheck("mezcla", "Nivel de Combustible", fStr, "≥ 25% recomendado", "warn", "Nivel de gasolina bajo.", 8)
+                recommendations.put("Combustible bajo ($fStr) — recuerda tanquear pronto.")
             } else {
-                addCheck("mezcla", "Nivel de Combustible", fStr, "≥ 25% pre-viaje", "ok", "Nivel de combustible reportado por ECU.")
+                addCheck("mezcla", "Nivel de Combustible", fStr, "≥ 25% recomendado", "ok", "Nivel de combustible reportado por ECU.")
             }
         }
 

@@ -36,7 +36,9 @@ assert.ok(
 );
 assert.ok(dkeMatch[1].includes('return super.dispatchKeyEvent(event)'), 'dispatchKeyEvent must NEVER swallow hardware keys');
 assert.ok(dkeMatch[1].includes('window.onHardwareKeyEvent'), 'dispatchKeyEvent must notify window.onHardwareKeyEvent');
-assert.ok(html.includes('id="joy-hw-hud"') && html.includes('window.onHardwareKeyEvent = function'), 'HTML must define #joy-hw-hud and window.onHardwareKeyEvent');
+assert.ok(html.includes('window.onHardwareKeyEvent = function'), 'HTML must define silent window.onHardwareKeyEvent');
+assert.ok(!html.includes('id="joy-hw-hud"') && !html.includes('function showHardwareMiniHud('),
+  'Duplicate floating #joy-hw-hud volume overlay must stay removed');
 
 // 2. Pillar 9: Offline Trip Log + COP Fuel Cost + Backup Integration
 assert.ok(html.includes('id="trip-history-overlay"') && html.includes('function trackActiveTripSample(') && html.includes('function finalizeActiveTrip('),
@@ -178,16 +180,14 @@ assert.equal(ajListWrites, 0, 'Cold boot on Home tab must skip synchronous #aj-l
 vm.runInContext("openSettingsSubView('more');", sandbox);
 assert.ok(ajListWrites >= 1, 'Opening Settings -> Más Ajustes must lazily build #aj-list on demand');
 
-// 4b. Pillar 10 SWC Mini HUD: hardware volume & media events sync state and show non-blocking HUD
+// 4b. Pillar 10 SWC silent sync: hardware volume & media events sync state cleanly without spawning extra floating overlay
 vm.runInContext("window.onHardwareKeyEvent({ type: 'volume', action: 'up', vol: 21, muted: false });", sandbox);
-assert.equal(vm.runInContext('state.vol', sandbox), 21, 'Hardware volume key must sync state.vol to 21');
-assert.equal(els.get('joy-hw-hud').classList.contains('show'), true, 'Hardware volume key must show #joy-hw-hud');
-assert.equal(els.get('joy-hw-hud-label').textContent, 'Volumen 21 / 30', 'Mini HUD must display exact volume ratio');
-assert.equal(els.get('joy-hw-hud-fill').style.width, '70%', 'Mini HUD bar width must match 21/30 = 70%');
-
+assert.equal(vm.runInContext('state.vol', sandbox), 21, 'Hardware volume key must silently sync state.vol to 21');
+assert.equal(vm.runInContext('state.muted', sandbox), false, 'Hardware volume 21 must clear muted');
+vm.runInContext("window.onHardwareKeyEvent({ type: 'volume', action: 'mute', vol: 0, muted: true });", sandbox);
+assert.equal(vm.runInContext('state.vol', sandbox), 0, 'Hardware mute must sync state.vol to 0');
+assert.equal(vm.runInContext('state.muted', sandbox), true, 'Hardware mute must set state.muted to true');
 vm.runInContext("window.onHardwareKeyEvent({ type: 'media', action: 'next' });", sandbox);
-assert.equal(els.get('joy-hw-hud-label').textContent, 'Siguiente pista', 'Media NEXT SWC key must display Siguiente pista in Mini HUD');
-assert.equal(els.get('joy-hw-hud-bar').classList.contains('hidden'), true, 'Media SWC HUD must hide volume progress bar');
 
 // 4c. Pillar 9 Automatic Offline Trip Log + COP cost
 const t0 = 1_735_000_000_000;

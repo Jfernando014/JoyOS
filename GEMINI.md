@@ -3,8 +3,8 @@
 > **Proyecto:** **JoyOS** — Launcher Automotriz Nativo (`HOME` Android) y Suite de Telemetría para **Chevrolet Joy 1.4L 8V**  
 > **Carpeta oficial:** `D:\J Fernando\Yo\Proyectos\JoyOS`  
 > **Repositorio Git:** `https://github.com/Jfernando014/JoyOS.git` (`dev` = desarrollo/CI, `main` = OTA Release automático)  
-> **Versión en producción (`main`):** `v1.1.22` (`versionCode = 35`, `applicationId = com.joyos.launcher.debug`)  
-> **Referencia profunda (protocolos, AIDL HCN, PIDs OBD2 e historial v1.1.0–v1.1.22):** lee `docs/JOYOS_MEMORY.md` cuando necesites detalles históricos o de bajo nivel.
+> **Versión en producción (`main`):** `v1.1.26` (`versionCode = 39`, `applicationId = com.joyos.launcher.debug`)  
+> **Referencia profunda (protocolos, AIDL HCN, PIDs OBD2 e historial v1.1.0–v1.1.26):** lee `docs/JOYOS_MEMORY.md` cuando necesites detalles históricos o de bajo nivel.
 
 ---
 
@@ -91,7 +91,7 @@ NO asumas Android moderno ni hardware genérico. Toda solución debe respetar ex
 | `app/src/main/java/com/joyos/launcher/services/OtaUpdateManager.kt` | OTA vía GitHub Releases (`JoyOSLauncher.apk`) + respaldo en Descargas |
 | `app/src/main/java/com/joyos/launcher/services/JoyMediaNotificationListener.kt` & `JoyMediaArtworkHelper.kt` | Metadatos multimedia, carátulas offline y estado real de reproducción |
 | `app/src/main/java/com/joyos/launcher/services/JoyHardwareOptimizer.kt` | Optimización in-app RAM/animaciones/audio seguro/ADB + inspector REA |
-| `tests/run_all.mjs` | Ejecutor unificado de las **24 suites canónicas de verificación** |
+| `tests/run_all.mjs` | Ejecutor unificado de las **26 suites canónicas de verificación** |
 | `.github/workflows/build-apk.yml` | CI Gradle + JDK 17 (`assembleRelease` en `dev`/`main`; publica Release OTA solo en `main`) |
 
 ---
@@ -101,7 +101,7 @@ NO asumas Android moderno ni hardware genérico. Toda solución debe respetar ex
 1. **Rama de trabajo:** Trabajar siempre en **`dev`**.
 2. **Commits atómicos limpios:** Separar cambios lógicos (`fix(...)`, `feat(...)`, `refactor(...)`, `test(...)`) y dejar el incremento de versión en un commit final dedicado (`chore(release): bump version to vX.Y.Z (versionCode N)`).
 3. **Verificación obligatoria antes de push:**
-   - Ejecutar `node tests/run_all.mjs` desde la raíz del repositorio y confirmar **100% PASS** (actualmente `24/24 PASS`).
+   - Ejecutar `node tests/run_all.mjs` desde la raíz del repositorio y confirmar **100% PASS** (actualmente `26/26 PASS`).
    - Al añadir nuevas funciones o correcciones críticas, crear una nueva suite `tests/verify_vXXXX_<tema>.mjs` y agregarla a `tests/run_all.mjs`.
 4. **CI y Merge a `main`:**
    - Hacer `git push origin dev` y verificar que el workflow de GitHub Actions (`build-apk.yml`) compile en verde.
