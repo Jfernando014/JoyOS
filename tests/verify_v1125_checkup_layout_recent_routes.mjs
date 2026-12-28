@@ -228,7 +228,7 @@ assert.ok(gridEl.className.includes('is-cols-2'), '2 recents must use 2-column b
 assert.ok(gridEl.innerHTML.includes('map-quick-recent-0') && gridEl.innerHTML.includes('map-quick-recent-1'),
   '2 recents must render both recent destinations');
 
-// Test E: 4 recents -> top 3 in balanced 3-column grid; selecting #2 promotes it to activeDest
+// Test E: 4 recents -> top 3 in balanced 3-column grid; fixed Casa header shortcut visible; selecting #2 promotes it
 vm.runInContext(`
   navState.recents = [
     { name: 'Campanario', subtitle: 'CC', lat: 2.4565, lon: -76.5975 },
@@ -241,12 +241,26 @@ vm.runInContext(`
   renderMapQuickDestinations(2.4419, -76.6063);
 `, sandbox);
 assert.ok(gridEl.className.includes('is-cols-3'), '3+ recents must use 3-column balanced grid');
+assert.equal(makeEl('map-header-home-btn').classList.contains('hidden'), false,
+  'Fixed Casa header pill must be visible whenever recent routes are displayed');
 assert.ok(gridEl.innerHTML.includes('Campanario') && gridEl.innerHTML.includes('Terminal') && gridEl.innerHTML.includes('Aeropuerto'),
   'Top 3 recents must be rendered');
 assert.ok(!gridEl.innerHTML.includes('Cali'), '4th older recent must not overflow the 3-slot bar');
 vm.runInContext('selectMapQuickRecent(1);', sandbox);
 assert.equal(vm.runInContext('navState.activeDest && navState.activeDest.name', sandbox), 'Terminal',
   'Clicking recent chip #1 must set Terminal as active destination');
+
+// Test E2: Removing individual recent & clearing all recents restores Casa-only full-width card and hides header Casa pill
+vm.runInContext('openMapDestPicker();', sandbox);
+assert.ok(makeEl('map-dest-results-list').innerHTML.includes('removeNavRecent(') && makeEl('map-dest-results-list').innerHTML.includes('clearAllNavRecents('),
+  'Destination picker default view must expose individual remove and clear-all recent controls');
+vm.runInContext('removeNavRecent(0);', sandbox);
+assert.equal(vm.runInContext('navState.recents.length', sandbox), 3, 'removeNavRecent(0) must delete exactly one recent');
+vm.runInContext('clearAllNavRecents();', sandbox);
+assert.equal(vm.runInContext('navState.recents.length', sandbox), 0, 'clearAllNavRecents() must empty recents');
+assert.ok(gridEl.innerHTML.includes('id="map-quick-home-btn"'), 'Clearing all recents must restore Casa-only card');
+assert.equal(makeEl('map-header-home-btn').classList.contains('hidden'), true,
+  'Fixed Casa header pill must hide when 0 recents (Casa card is already shown full-width)');
 
 // Test F: Checkup modal mounts inside #tablet-viewport & renders overlap-proof classes cleanly
 vm.runInContext(`

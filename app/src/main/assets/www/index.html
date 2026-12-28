@@ -7861,6 +7861,26 @@
     }
 
     /* Map Right Panel: Destino y Ruta (Recent Routes / Casa Fallback) */
+    .map-dest-header-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .map-dest-header-actions > button + button {
+      margin-left: 6px;
+    }
+
+    .map-dest-header-actions > button.hidden + button {
+      margin-left: 0;
+    }
+
+    .map-dest-header-home.is-active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(var(--arc), 0.14);
+    }
+
     .map-quick-dests-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -9962,20 +9982,31 @@
           <!-- Right 5 Cols: ONLY Compact Quick Destinations ("IR A") + Expanded Protagonist Music Card (Z-Link removed!) -->
           <div id="map-right-col" class="col-span-5 flex flex-col justify-between gap-3 h-full min-h-0">
 
-            <!-- 1. COMPACT QUICK DESTINATIONS ("IR A" — Recent routes or Casa fallback + voice button) -->
+            <!-- 1. COMPACT QUICK DESTINATIONS ("IR A" — Recent routes or Casa fallback + fixed Casa & voice header) -->
             <div class="ethereal-card rounded-2xl px-4 py-3 flex flex-col shrink-0">
               <div class="flex items-center justify-between" style="margin-bottom: 10px;">
                 <span class="text-[11px] font-semibold tracking-wider uppercase text-[var(--mute)]">Destino y ruta · IR
                   A</span>
-                <button onclick="triggerVoiceNav()" id="home-voice-btn"
-                  class="pressable px-2.5 py-0.5 rounded-full bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] flex items-center text-[11px] text-[var(--mute)] hover:text-[var(--ink)] transition-colors">
-                  <svg class="ic" style="width:13px;height:13px;margin-right:6px;" viewBox="0 0 24 24">
-                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                    <line x1="12" y1="19" x2="12" y2="22" />
-                  </svg>
-                  <span id="home-voice-label">Por voz</span>
-                </button>
+                <div class="map-dest-header-actions">
+                  <button type="button" onclick="triggerMapQuickHome(event)" id="map-header-home-btn"
+                    class="hidden pressable map-dest-header-home px-2.5 py-0.5 rounded-full bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] flex items-center text-[11px] text-[var(--mute)] hover:text-[var(--ink)] transition-colors"
+                    title="Ir a Casa en 1 toque">
+                    <svg class="ic" style="width:12px;height:12px;margin-right:5px;" viewBox="0 0 24 24">
+                      <path d="M3 10.5L12 3l9 7.5" />
+                      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+                    </svg>
+                    <span>Casa</span>
+                  </button>
+                  <button type="button" onclick="triggerVoiceNav()" id="home-voice-btn"
+                    class="pressable px-2.5 py-0.5 rounded-full bg-current/5 border border-[var(--line)] hover:border-[var(--accent)] flex items-center text-[11px] text-[var(--mute)] hover:text-[var(--ink)] transition-colors">
+                    <svg class="ic" style="width:13px;height:13px;margin-right:6px;" viewBox="0 0 24 24">
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" y1="19" x2="12" y2="22" />
+                    </svg>
+                    <span id="home-voice-label">Por voz</span>
+                  </button>
+                </div>
               </div>
 
               <div id="map-quick-dests-grid" class="map-quick-dests-grid tabular-nums">
@@ -20616,11 +20647,18 @@
     function renderMapQuickDestinations(lat, lon) {
       const grid = document.getElementById('map-quick-dests-grid');
       if (!grid) return;
+      const headerHomeBtn = document.getElementById('map-header-home-btn');
       const curLat = typeof lat === 'number' ? lat : lastGpsCoords[0];
       const curLon = typeof lon === 'number' ? lon : lastGpsCoords[1];
       const recents = getMapQuickRecentList();
       const active = navState.activeDest || null;
       const home = (navState.home && typeof navState.home.lat === 'number' && typeof navState.home.lon === 'number') ? navState.home : null;
+      const isHomeActive = !!(home && active && isSameNavPlace(home, active));
+
+      if (headerHomeBtn) {
+        headerHomeBtn.classList.toggle('hidden', recents.length === 0);
+        headerHomeBtn.classList.toggle('is-active', isHomeActive);
+      }
 
       const homeSvg = '<svg class="ic" style="width:15px;height:15px" viewBox="0 0 24 24">' +
         '<path d="M3 10.5L12 3l9 7.5" />' +
@@ -20632,7 +20670,6 @@
         '</svg>';
 
       if (recents.length === 0) {
-        const isHomeActive = !!(home && active && isSameNavPlace(home, active));
         const homeDist = home ? formatNavDistance(haversineMeters(curLat, curLon, home.lat, home.lon)) : '';
         const title = home ? ('Casa · ' + home.name) : 'Casa';
         const sub = home
@@ -21341,6 +21378,27 @@
       if (item) savePlaceAsFavorite(slot, item, e);
     }
 
+    function removeNavRecent(recIdx, e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (!Array.isArray(navState.recents) || recIdx < 0 || recIdx >= navState.recents.length) return;
+      const removed = navState.recents.splice(recIdx, 1)[0];
+      _lastMapQuickDestSig = '';
+      saveNavState();
+      renderMapQuickDestinations(lastGpsCoords[0], lastGpsCoords[1]);
+      if (!isDestPickerHidden()) renderPickerDefaultView();
+      showJoyToast('Reciente eliminado', (removed && removed.name) ? removed.name : 'Destino quitado de la lista', 'info');
+    }
+
+    function clearAllNavRecents(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      navState.recents = [];
+      _lastMapQuickDestSig = '';
+      saveNavState();
+      renderMapQuickDestinations(lastGpsCoords[0], lastGpsCoords[1]);
+      if (!isDestPickerHidden()) renderPickerDefaultView();
+      showJoyToast('Recientes limpiados', 'Destino y Ruta vuelve a mostrar Casa', 'info');
+    }
+
     function renderPickerDefaultView() {
       const box = document.getElementById('map-dest-results-list');
       if (!box) return;
@@ -21355,17 +21413,20 @@
           '<div class="text-xs font-bold truncate" style="color: var(--accent);">Ruta activa: ' + escapeNavHtml(navState.activeDest.name) + '</div>' +
           '<div class="text-[11px] text-[var(--mute)] truncate">' + escapeNavHtml(navState.activeDest.subtitle || formatNavDistance(navState.totalDistM)) + '</div>' +
           '</div>' +
-          '<div class="flex items-center gap-1 shrink-0">' +
-          '<button onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable px-2 py-1 rounded-lg bg-current/10 text-[11px]" title="Guardar como Casa">🏠</button>' +
-          '<button onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable px-2 py-1 rounded-lg bg-current/10 text-[11px]" title="Guardar como Trabajo">💼</button>' +
-          '<button onclick="clearJoyDestination(event)" style="background: rgba(244,63,94,0.18); color: #fb7185;" class="pressable px-2 py-1 rounded-lg text-[11px] font-semibold">Quitar</button>' +
+          '<div class="flex items-center shrink-0">' +
+          '<button type="button" onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable px-2 py-1 rounded-lg bg-current/10 text-[11px]" title="Guardar como Casa">🏠</button>' +
+          '<button type="button" onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable px-2 py-1 rounded-lg bg-current/10 text-[11px]" style="margin-left:4px;" title="Guardar como Trabajo">💼</button>' +
+          '<button type="button" onclick="clearJoyDestination(event)" style="background: rgba(244,63,94,0.18); color: #fb7185; margin-left:4px;" class="pressable px-2 py-1 rounded-lg text-[11px] font-semibold">Quitar</button>' +
           '</div>' +
           '</div>';
       }
 
       if (navState.recents && navState.recents.length > 0) {
-        html += '<div class="text-[10px] font-bold uppercase tracking-wider text-[var(--mute)] px-1 pt-1">Últimos destinos</div>';
-        navState.recents.forEach(rec => {
+        html += '<div class="flex items-center justify-between px-1 pt-1">' +
+          '<span class="text-[10px] font-bold uppercase tracking-wider text-[var(--mute)]">Últimos destinos</span>' +
+          '<button type="button" id="btn-clear-all-recents" onclick="clearAllNavRecents(event)" class="pressable text-[10px] font-semibold px-2 py-0.5 rounded-lg" style="color:var(--mute);background:rgba(148,163,184,0.12);">Limpiar</button>' +
+          '</div>';
+        navState.recents.forEach(function (rec, recIdx) {
           const idx = lastPickerResults.length;
           lastPickerResults.push(rec);
           const distStr = formatNavDistance(haversineMeters(lastGpsCoords[0], lastGpsCoords[1], rec.lat, rec.lon));
@@ -21374,10 +21435,11 @@
             '<div class="text-xs font-semibold truncate">' + escapeNavHtml(rec.name) + '</div>' +
             '<div class="text-[11px] text-[var(--mute)] truncate">' + escapeNavHtml((rec.subtitle ? rec.subtitle + ' · ' : '') + distStr) + '</div>' +
             '</div>' +
-            '<div class="flex items-center gap-1 shrink-0">' +
-            '<button onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Guardar como Casa">🏠</button>' +
-            '<button onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Guardar como Trabajo">💼</button>' +
-            '<span class="px-2 py-1 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] text-[11px] font-bold">Ir</span>' +
+            '<div class="flex items-center shrink-0">' +
+            '<button type="button" onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Guardar como Casa">🏠</button>' +
+            '<button type="button" onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" style="margin-left:4px;" title="Guardar como Trabajo">💼</button>' +
+            '<button type="button" onclick="removeNavRecent(' + recIdx + ',event)" class="pressable w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold" style="margin-left:4px;background:rgba(244,63,94,0.14);color:#fb7185;" title="Quitar de recientes">✕</button>' +
+            '<span class="px-2 py-1 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] text-[11px] font-bold" style="margin-left:4px;">Ir</span>' +
             '</div>' +
             '</div>';
         });
