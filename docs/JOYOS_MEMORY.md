@@ -77,7 +77,7 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 
 ---
 
-## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.22`)
+## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.26`)
 
 | Versión | `versionCode` | Commit `main` / `dev` | Resumen de Cambios Clave |
 |---|---|---|---|
@@ -103,7 +103,11 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 | `v1.1.19` | `32` | `95b0a6c` | **Historial Automático de Viajes (Trip Log)** offline (máx. 60 trayectos) con costo estimado en **COP**, observador no intrusivo de teclas del timón (`dispatchKeyEvent`) + Mini HUD flotante, arranque en frío con DOM diferido de Ajustes y archivo de prototipos históricos en `archive/` |
 | `v1.1.20` | `33` | `25d7ecf` | Horario real de **Pico y Placa** (`7:00 a. m. – 8:00 p. m.` Popayán/estándar y `6:00 a. m. – 9:00 p. m.` Bogotá) con cambio automático en vivo al cruzar inicio/fin de franja |
 | `v1.1.21` | `34` | `d02b42c` | Exención offline de los **18 festivos oficiales de Colombia** (fijos + Ley Emiliani + Semana Santa/Pascua) en Pico y Placa + actualización de memoria técnica y 23 suites canónicas |
-| `v1.1.22` | `35` | Release | Blindaje anti-secuestro de audio BT/FM en `playAlertChime()` (prohibido `AudioContext` en WebView nativo + tono nativo `STREAM_NOTIFICATION` silenciado con BT/Radio/llamada) y calibración **GM RVC** (`12.5–13.3V` = `RVC Eco` normal, falla real `<12.2V` ≥35 s, cooldown 10 min) en Guardián y Checkup OBD2 |
+| `v1.1.22` | `35` | `cacb9d2` | Blindaje anti-secuestro de audio BT/FM en `playAlertChime()` (prohibido `AudioContext` en WebView nativo + tono nativo `STREAM_NOTIFICATION` silenciado con BT/Radio/llamada) y calibración **GM RVC** (`12.5–13.3V` = `RVC Eco` normal, falla real `<12.2V` ≥35 s, cooldown 10 min) en Guardián y Checkup OBD2 |
+| `v1.1.23` | `36` | `9491d96` | Eliminación del mini-HUD flotante duplicado de volumen (`#joy-hw-hud`) conservando la sincronización silenciosa de teclas físicas/timón (`onHardwareKeyEvent`) |
+| `v1.1.24` | `37` | `10c7089` | **Mapa GPU Turbo AC8227L**: pre-tintado nativo Kotlin con `ColorMatrix` (`RGB_565` + JPEG 86) en `serveCachedMapTile`, eliminación de CSS `filter`/`backdrop-filter` sobre `#view-map`, cuadrícula offline bajo demanda, `zoomSnap: 1` y anti-jitter GPS |
+| `v1.1.25` | `38` | `65d5040` | Modal **Chequeo OBD-II** sin etiqueta "Pre-Viaje", corregido el apeñuzcamiento/solapamiento en Chrome 61 (`1024×600`) con flujo de bloque `.obd-ck-body`, `grid-gap` y montaje en `#tablet-viewport` + reconstrucción de **Destino y Ruta · IR A** con últimos trayectos y respaldo solo `Casa` (sin Waze/Maps) |
+| `v1.1.26` | `39` | Release | Atajo fijo **`🏠 Casa`** en el encabezado de *Destino y Ruta* cuando hay recientes + botones para quitar un reciente individual (`✕`) o limpiar la lista completa desde el buscador del Mapa |
 
 ---
 
@@ -115,4 +119,4 @@ Ejecutar desde la raíz (`D:\J Fernando\Yo\Proyectos\JoyOS`):
 node tests/run_all.mjs
 ```
 
-Cubre 24 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.22`.
+Cubre 26 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.26`.
