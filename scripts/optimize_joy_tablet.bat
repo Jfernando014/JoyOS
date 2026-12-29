@@ -99,6 +99,7 @@ if %errorlevel% equ 0 set "JOY_PKG=com.joyos.launcher.debug"
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.READ_PHONE_STATE >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.CALL_PHONE >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.ANSWER_PHONE_CALLS >nul 2>&1
+"%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.RECORD_AUDIO >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.BLUETOOTH_CONNECT >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.BLUETOOTH_SCAN >nul 2>&1
 "%ADB_CMD%" shell appops set !JOY_PKG! WRITE_SETTINGS allow >nul 2>&1

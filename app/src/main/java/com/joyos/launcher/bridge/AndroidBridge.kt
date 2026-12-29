@@ -56,6 +56,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -65,8 +67,14 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
+import java.net.URLEncoder
+import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Native bridge interface between JoyOS WebView UI and Android automotive subsystem.
@@ -123,7 +131,9 @@ class AndroidBridge(
     private val isPhoneTelemetryServerRunning: (() -> Boolean)? = null,
     private val onAnswerCallAction: (() -> Boolean)? = null,
     private val onEndCallAction: (() -> Boolean)? = null,
-    private val onDialCallAction: ((String) -> Boolean)? = null
+    private val onDialCallAction: ((String) -> Boolean)? = null,
+    private val onStartVoiceNav: (() -> String)? = null,
+    private val onStopVoiceNav: (() -> Boolean)? = null
 ) {
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -3188,6 +3198,425 @@ class AndroidBridge(
                 put("error", lastErr)
             }
             onEvaluateJs?.invoke("if (typeof window.onNativeDrivingRoute === 'function') window.onNativeDrivingRoute($failJson);")
+        }
+    }
+
+    // ─── Native Nearby-First Map Place Search (ArcGIS Local/Category + Photon + Nominatim + Broad) ───
+
+    private data class NativePlaceCandidate(
+        val name: String,
+        val subtitle: String,
+        val category: String,
+        val lat: Double,
+        val lon: Double,
+        val distM: Double,
+        val source: String,
+        val isMajorAdmin: Boolean = false
+    )
+
+    private fun normalizePlaceText(raw: String): String {
+        val decomposed = Normalizer.normalize(raw.lowercase(Locale.ROOT).trim(), Normalizer.Form.NFD)
+        return decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun haversineMetersKt(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
+            cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
+            sin(dLon / 2.0) * sin(dLon / 2.0)
+        return r * 2.0 * atan2(sqrt(a), sqrt((1.0 - a).coerceAtLeast(0.0)))
+    }
+
+    private fun resolveArcGisCategoryForSpanishQuery(normQuery: String): String? {
+        return when {
+            normQuery in setOf("gasolina", "gasolinera", "gasolineras", "bomba", "bombas", "combustible", "estacion de servicio", "eds", "tanquear") ->
+                "Gas Station"
+            normQuery in setOf("farmacia", "farmacias", "drogueria", "droguerias") ->
+                "Pharmacy"
+            normQuery in setOf("parqueadero", "parqueaderos", "parqueo", "estacionamiento", "parking") ->
+                "Parking"
+            normQuery in setOf("supermercado", "supermercados", "mercado", "mercados", "tienda", "tiendas") ->
+                "Grocery,Supermarket"
+            normQuery in setOf("hospital", "hospitales", "clinica", "clinicas", "urgencias", "salud") ->
+                "Hospital,Medical Clinic"
+            normQuery in setOf("restaurante", "restaurantes", "comida", "almuerzo", "cena", "cafe", "cafeteria") ->
+                "Food,Coffee Shop"
+            normQuery in setOf("taller", "talleres", "mecanico", "mecanica", "montallantas", "llantas", "lavadero", "autolavado") ->
+                "Automotive Repair,Car Wash,Auto Parts"
+            normQuery in setOf("cajero", "cajeros", "banco", "bancos", "atm") ->
+                "ATM,Bank"
+            normQuery in setOf("hotel", "hoteles", "hospedaje") ->
+                "Hotel"
+            normQuery in setOf("centro comercial", "centros comerciales", "mall") ->
+                "Shopping Center"
+            normQuery in setOf("parque", "parques") ->
+                "Park"
+            else -> null
+        }
+    }
+
+    private fun httpGetJsonText(urlStr: String, connectMs: Int = 4200, readMs: Int = 5200): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = connectMs
+                readTimeout = readMs
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "JoyOS-Automotive-Launcher/1.1.27 (Android)")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Accept-Language", "es-CO,es;q=0.9")
+            }
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun fetchArcGisSearchKt(
+        query: String,
+        biasLat: Double,
+        biasLon: Double,
+        localOnly: Boolean,
+        categoryOverride: String? = null
+    ): List<NativePlaceCandidate> {
+        val out = mutableListOf<NativePlaceCandidate>()
+        val encQ = URLEncoder.encode(query, "UTF-8")
+        val sb = StringBuilder("https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=es")
+        if (!categoryOverride.isNullOrBlank()) {
+            sb.append("&category=").append(URLEncoder.encode(categoryOverride, "UTF-8"))
+        } else {
+            sb.append("&SingleLine=").append(encQ)
+        }
+        sb.append(String.format(Locale.US, "&location=%.5f,%.5f", biasLon, biasLat))
+        if (localOnly) {
+            val delta = 0.35
+            sb.append(
+                String.format(
+                    Locale.US,
+                    "&searchExtent=%.5f,%.5f,%.5f,%.5f",
+                    biasLon - delta, biasLat - delta, biasLon + delta, biasLat + delta
+                )
+            )
+            sb.append("&maxLocations=15")
+        } else {
+            sb.append("&countryCode=COL&maxLocations=10")
+        }
+        sb.append("&outFields=PlaceName,Place_addr,ShortLabel,City,Region,Type,Nbrhd,StAddr")
+
+        val body = httpGetJsonText(sb.toString()) ?: return out
+        return try {
+            val root = JSONObject(body)
+            val cands = root.optJSONArray("candidates") ?: return out
+            for (i in 0 until cands.length()) {
+                val c = cands.optJSONObject(i) ?: continue
+                val loc = c.optJSONObject("location") ?: continue
+                val cLat = loc.optDouble("y", Double.NaN)
+                val cLon = loc.optDouble("x", Double.NaN)
+                if (!cLat.isFinite() || !cLon.isFinite() || (cLat == 0.0 && cLon == 0.0)) continue
+                val at = c.optJSONObject("attributes")
+                val placeName = at?.optString("PlaceName", "")?.trim().orEmpty()
+                val shortLabel = at?.optString("ShortLabel", "")?.trim().orEmpty()
+                val rawAddr = c.optString("address", "").trim()
+                val name = when {
+                    placeName.isNotEmpty() -> placeName
+                    shortLabel.isNotEmpty() -> shortLabel
+                    rawAddr.isNotEmpty() -> rawAddr
+                    else -> "Lugar"
+                }
+                val placeAddr = at?.optString("Place_addr", "")?.trim().orEmpty()
+                val stAddr = at?.optString("StAddr", "")?.trim().orEmpty()
+                val nbrhd = at?.optString("Nbrhd", "")?.trim().orEmpty()
+                val city = at?.optString("City", "")?.trim().orEmpty()
+                val region = at?.optString("Region", "")?.trim().orEmpty()
+                val typeStr = at?.optString("Type", "")?.trim().orEmpty()
+                val sub = when {
+                    placeAddr.isNotEmpty() -> placeAddr
+                    else -> listOf(stAddr, nbrhd, city, region).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+                }
+                val isAdmin = typeStr.equals("City", ignoreCase = true) ||
+                    typeStr.equals("Locality", ignoreCase = true) ||
+                    typeStr.equals("Subregion", ignoreCase = true) ||
+                    typeStr.equals("State", ignoreCase = true)
+                out.add(
+                    NativePlaceCandidate(
+                        name = name,
+                        subtitle = sub,
+                        category = typeStr,
+                        lat = cLat,
+                        lon = cLon,
+                        distM = haversineMetersKt(biasLat, biasLon, cLat, cLon),
+                        source = if (categoryOverride != null) "arcgis_cat" else if (localOnly) "arcgis_local" else "arcgis_col",
+                        isMajorAdmin = isAdmin
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            out
+        }
+    }
+
+    private fun fetchPhotonSearchKt(query: String, biasLat: Double, biasLon: Double): List<NativePlaceCandidate> {
+        val out = mutableListOf<NativePlaceCandidate>()
+        val encQ = URLEncoder.encode(query, "UTF-8")
+        val url = String.format(
+            Locale.US,
+            "https://photon.komoot.io/api/?q=%s&lat=%.5f&lon=%.5f&lang=es&limit=15&location_bias_scale=0.8",
+            encQ, biasLat, biasLon
+        )
+        val body = httpGetJsonText(url) ?: return out
+        return try {
+            val root = JSONObject(body)
+            val feats = root.optJSONArray("features") ?: return out
+            for (i in 0 until feats.length()) {
+                val f = feats.optJSONObject(i) ?: continue
+                val geom = f.optJSONObject("geometry") ?: continue
+                val coords = geom.optJSONArray("coordinates") ?: continue
+                if (coords.length() < 2) continue
+                val cLon = coords.optDouble(0, Double.NaN)
+                val cLat = coords.optDouble(1, Double.NaN)
+                if (!cLat.isFinite() || !cLon.isFinite() || (cLat == 0.0 && cLon == 0.0)) continue
+                val props = f.optJSONObject("properties") ?: JSONObject()
+                val countryCode = props.optString("countrycode", "").uppercase(Locale.ROOT)
+                val distM = haversineMetersKt(biasLat, biasLon, cLat, cLon)
+                if (countryCode.isNotEmpty() && countryCode != "CO" && distM > 250000.0) continue
+                val street = props.optString("street", "").trim()
+                val house = props.optString("housenumber", "").trim()
+                val streetLine = listOf(street, house).filter { it.isNotEmpty() }.joinToString(" ")
+                val pName = props.optString("name", "").trim()
+                val name = if (pName.isNotEmpty()) pName else if (streetLine.isNotEmpty()) streetLine else "Lugar"
+                val district = props.optString("district", "").trim()
+                val city = props.optString("city", "").trim()
+                val county = props.optString("county", "").trim()
+                val state = props.optString("state", "").trim()
+                val subParts = mutableListOf<String>()
+                if (pName.isNotEmpty() && streetLine.isNotEmpty()) subParts.add(streetLine)
+                if (district.isNotEmpty()) subParts.add(district)
+                if (city.isNotEmpty()) subParts.add(city) else if (county.isNotEmpty()) subParts.add(county)
+                if (state.isNotEmpty() && !state.equals(city, ignoreCase = true)) subParts.add(state)
+                val osmVal = props.optString("osm_value", "").trim()
+                val pType = props.optString("type", "").trim()
+                val isAdmin = pType.equals("city", ignoreCase = true) ||
+                    pType.equals("town", ignoreCase = true) ||
+                    pType.equals("state", ignoreCase = true)
+                out.add(
+                    NativePlaceCandidate(
+                        name = name,
+                        subtitle = subParts.distinct().joinToString(", "),
+                        category = osmVal,
+                        lat = cLat,
+                        lon = cLon,
+                        distM = distM,
+                        source = "photon",
+                        isMajorAdmin = isAdmin
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            out
+        }
+    }
+
+    private fun fetchNominatimLocalKt(query: String, biasLat: Double, biasLon: Double): List<NativePlaceCandidate> {
+        val out = mutableListOf<NativePlaceCandidate>()
+        val encQ = URLEncoder.encode(query, "UTF-8")
+        val delta = 0.32
+        val vb = String.format(
+            Locale.US,
+            "%.4f,%.4f,%.4f,%.4f",
+            biasLon - delta, biasLat + delta, biasLon + delta, biasLat - delta
+        )
+        val url = "https://nominatim.openstreetmap.org/search?q=$encQ&format=jsonv2&addressdetails=1&accept-language=es&countrycodes=co&viewbox=${URLEncoder.encode(vb, "UTF-8")}&bounded=1&limit=10"
+        val body = httpGetJsonText(url) ?: return out
+        return try {
+            val rows = JSONArray(body)
+            for (i in 0 until rows.length()) {
+                val r = rows.optJSONObject(i) ?: continue
+                val cLat = r.optString("lat", "").toDoubleOrNull() ?: continue
+                val cLon = r.optString("lon", "").toDoubleOrNull() ?: continue
+                if (!cLat.isFinite() || !cLon.isFinite() || (cLat == 0.0 && cLon == 0.0)) continue
+                val ad = r.optJSONObject("address")
+                val rawName = r.optString("name", "").trim()
+                val road = ad?.optString("road", "")?.trim().orEmpty()
+                val displayParts = r.optString("display_name", "").split(",")
+                val name = when {
+                    rawName.isNotEmpty() -> rawName
+                    road.isNotEmpty() -> road
+                    displayParts.isNotEmpty() && displayParts[0].trim().isNotEmpty() -> displayParts[0].trim()
+                    else -> "Lugar"
+                }
+                val sub = listOf(
+                    if (rawName.isNotEmpty() && road.isNotEmpty()) road else "",
+                    ad?.optString("neighbourhood", "")?.trim().orEmpty().ifEmpty { ad?.optString("suburb", "")?.trim().orEmpty() },
+                    ad?.optString("city", "")?.trim().orEmpty().ifEmpty { ad?.optString("town", "")?.trim().orEmpty() }.ifEmpty { ad?.optString("county", "")?.trim().orEmpty() },
+                    ad?.optString("state", "")?.trim().orEmpty()
+                ).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+                out.add(
+                    NativePlaceCandidate(
+                        name = name,
+                        subtitle = sub.ifEmpty { displayParts.drop(1).take(3).joinToString(",").trim() },
+                        category = r.optString("type", ""),
+                        lat = cLat,
+                        lon = cLon,
+                        distM = haversineMetersKt(biasLat, biasLon, cLat, cLon),
+                        source = "nominatim_local",
+                        isMajorAdmin = false
+                    )
+                )
+            }
+            out
+        } catch (_: Throwable) {
+            out
+        }
+    }
+
+    /**
+     * Multi-engine proximity-first map search executed natively on Dispatchers.IO
+     * (bypasses Android 8.1 WebView Chrome 61 CORS/User-Agent restrictions and sorts nearest first).
+     */
+    @JavascriptInterface
+    fun searchMapPlacesAsync(reqId: Int, query: String, lat: Double, lon: Double) {
+        mediaBridgeScope.launch(Dispatchers.IO) {
+            val trimmed = query.trim()
+            if (trimmed.length < 2 || !lat.isFinite() || !lon.isFinite()) {
+                val emptyJson = JSONObject().apply {
+                    put("ok", true)
+                    put("reqId", reqId)
+                    put("results", JSONArray())
+                }
+                onEvaluateJs?.invoke("if (typeof window.onNativeMapSearchResults === 'function') window.onNativeMapSearchResults($emptyJson);")
+                return@launch
+            }
+
+            val normQ = normalizePlaceText(trimmed)
+            val arcCategory = resolveArcGisCategoryForSpanishQuery(normQ)
+
+            val allRaw = try {
+                coroutineScope {
+                    val dArcLocal = async { fetchArcGisSearchKt(trimmed, lat, lon, localOnly = true) }
+                    val dArcCat = async {
+                        if (arcCategory != null) fetchArcGisSearchKt(trimmed, lat, lon, localOnly = true, categoryOverride = arcCategory)
+                        else emptyList()
+                    }
+                    val dPhoton = async { fetchPhotonSearchKt(trimmed, lat, lon) }
+                    val dNomLocal = async { fetchNominatimLocalKt(trimmed, lat, lon) }
+                    val dArcBroad = async {
+                        if (arcCategory == null) fetchArcGisSearchKt(trimmed, lat, lon, localOnly = false)
+                        else emptyList()
+                    }
+                    val merged = mutableListOf<NativePlaceCandidate>()
+                    merged.addAll(dArcCat.await())
+                    merged.addAll(dArcLocal.await())
+                    merged.addAll(dPhoton.await())
+                    merged.addAll(dNomLocal.await())
+                    merged.addAll(dArcBroad.await())
+                    merged
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+
+            // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
+            // Never collapse distinct branches of brands like Terpel, D1, Exito, Farmatodo, etc.
+            val sortedRaw = allRaw.sortedBy { it.distM }
+            val deduped = mutableListOf<NativePlaceCandidate>()
+            for (cand in sortedRaw) {
+                val normName = normalizePlaceText(cand.name)
+                val isDup = deduped.any { ex ->
+                    val d = haversineMetersKt(ex.lat, ex.lon, cand.lat, cand.lon)
+                    d < 65.0 || (d < 220.0 && normalizePlaceText(ex.name) == normName)
+                }
+                if (!isDup) deduped.add(cand)
+            }
+
+            // Proximity-first ranking: local (<=35km) strictly closest-first, then regional (<=150km), then national.
+            // If user typed an exact distant city name (e.g. "Cali", "Pasto") and no local exact match exists, keep it visible near the top.
+            val localMatches = deduped.filter { it.distM <= 35000.0 }.sortedBy { it.distM }
+            val regionalMatches = deduped.filter { it.distM > 35000.0 && it.distM <= 150000.0 }.sortedBy { it.distM }
+            val farMatches = deduped.filter { it.distM > 150000.0 }.sortedBy { it.distM }
+
+            val hasLocalExact = localMatches.any { normalizePlaceText(it.name) == normQ }
+            val distantExactCity = if (!hasLocalExact && arcCategory == null) {
+                (regionalMatches + farMatches).firstOrNull { it.isMajorAdmin && normalizePlaceText(it.name) == normQ }
+            } else null
+
+            val finalOrdered = mutableListOf<NativePlaceCandidate>()
+            if (distantExactCity != null) finalOrdered.add(distantExactCity)
+            for (c in localMatches) {
+                if (finalOrdered.size >= 14) break
+                if (c !== distantExactCity) finalOrdered.add(c)
+            }
+            for (c in regionalMatches) {
+                if (finalOrdered.size >= 14) break
+                if (c !== distantExactCity) finalOrdered.add(c)
+            }
+            for (c in farMatches) {
+                if (finalOrdered.size >= 14) break
+                if (c !== distantExactCity) finalOrdered.add(c)
+            }
+
+            val arr = JSONArray()
+            for (c in finalOrdered) {
+                arr.put(JSONObject().apply {
+                    put("name", c.name)
+                    put("subtitle", c.subtitle)
+                    put("category", c.category)
+                    put("lat", c.lat)
+                    put("lon", c.lon)
+                    put("distM", c.distM)
+                    put("source", c.source)
+                })
+            }
+
+            val payload = JSONObject().apply {
+                put("ok", true)
+                put("reqId", reqId)
+                put("results", arr)
+            }
+            onEvaluateJs?.invoke("if (typeof window.onNativeMapSearchResults === 'function') window.onNativeMapSearchResults($payload);")
+        }
+    }
+
+    /**
+     * Starts native Android voice recognition (SpeechRecognizer inline + RecognizerIntent fallback).
+     */
+    @JavascriptInterface
+    fun startVoiceNav(): String {
+        return try {
+            onStartVoiceNav?.invoke() ?: JSONObject().apply {
+                put("ok", false)
+                put("mode", "unavailable")
+                put("message", "Reconocimiento de voz no conectado")
+            }.toString()
+        } catch (e: Throwable) {
+            JSONObject().apply {
+                put("ok", false)
+                put("mode", "error")
+                put("message", e.message ?: "Error iniciando voz")
+            }.toString()
+        }
+    }
+
+    /**
+     * Stops any active native Android voice listening session cleanly.
+     */
+    @JavascriptInterface
+    fun stopVoiceNav(): Boolean {
+        return try {
+            onStopVoiceNav?.invoke() ?: false
+        } catch (_: Throwable) {
+            false
         }
     }
 

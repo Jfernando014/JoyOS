@@ -52,6 +52,7 @@ adb shell pm grant "$JOY_PKG" android.permission.READ_MEDIA_AUDIO 2>/dev/null ||
 adb shell pm grant "$JOY_PKG" android.permission.READ_PHONE_STATE 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.CALL_PHONE 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.ANSWER_PHONE_CALLS 2>/dev/null || true
+adb shell pm grant "$JOY_PKG" android.permission.RECORD_AUDIO 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.BLUETOOTH_SCAN 2>/dev/null || true
 adb shell appops set "$JOY_PKG" WRITE_SETTINGS allow 2>/dev/null || true

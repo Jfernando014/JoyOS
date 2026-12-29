@@ -6980,27 +6980,64 @@
     }
 
     .map-dest-results {
-      flex: 1;
+      display: block;
+      flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-right: 2px;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 4px;
+      box-sizing: border-box;
     }
 
     .map-dest-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
       padding: 8px 10px;
+      margin-bottom: 6px;
       border-radius: 13px;
       background: rgba(255, 255, 255, 0.045);
       border: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
       transition: border-color 0.15s ease, background 0.15s ease;
       text-align: left;
+      box-sizing: border-box;
+    }
+
+    .map-dest-row:last-child {
+      margin-bottom: 2px;
+    }
+
+    .map-dest-nearby-strip {
+      display: flex;
+      flex-wrap: wrap;
+      margin: 2px 0 4px 0;
+    }
+
+    .map-dest-nearby-chip {
+      display: inline-block;
+      padding: 4px 10px;
+      margin: 0 6px 6px 0;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(var(--arc), 0.10);
+      border: 1px solid rgba(var(--arc), 0.25);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .map-dest-dist-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(var(--arc), 0.13);
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-right: 5px;
+      flex-shrink: 0;
     }
 
     .map-dest-row:hover {
@@ -18937,22 +18974,164 @@
     }
 
     let joyVoiceRec = null;
-    function resetVoiceUiState() {
+    let _nativeVoiceListening = false;
+
+    function setVoiceUiListening(active, labelText) {
       const lbl = document.getElementById('home-voice-label');
       const btn = document.getElementById('home-voice-btn');
       const pickerBtn = document.getElementById('map-picker-voice-btn');
-      if (lbl) lbl.textContent = 'Por voz';
-      if (btn) btn.classList.remove('text-[var(--accent)]', 'border-[var(--accent)]');
-      if (pickerBtn) pickerBtn.classList.remove('text-[var(--accent)]', 'border-[var(--accent)]');
+      if (lbl) lbl.textContent = active ? (labelText || 'Escuchando...') : 'Por voz';
+      if (btn) {
+        btn.classList.toggle('text-[var(--accent)]', !!active);
+        btn.classList.toggle('border-[var(--accent)]', !!active);
+      }
+      if (pickerBtn) {
+        pickerBtn.classList.toggle('text-[var(--accent)]', !!active);
+        pickerBtn.classList.toggle('border-[var(--accent)]', !!active);
+      }
     }
 
-    function triggerVoiceNav(fromPicker) {
-      const lbl = document.getElementById('home-voice-label');
-      const btn = document.getElementById('home-voice-btn');
-      const pickerBtn = document.getElementById('map-picker-voice-btn');
-      const statusEl = document.getElementById('map-dest-search-status');
-      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    function resetVoiceUiState() {
+      _nativeVoiceListening = false;
+      setVoiceUiListening(false, 'Por voz');
+    }
 
+    function cleanSpokenDestinationQuery(rawText) {
+      let s = String(rawText || '').trim();
+      if (!s) return '';
+      // Remove common Spanish navigation command prefixes and trailing proximity qualifiers
+      const leadRe = /^(?:por\s+favor\s+)?(?:ll[eé]vame|llevame|ir|vamos|navegar|navega|dir[ií]geme|dirigeme|buscar|busca|encuentra|encontrar|traza(?:\s+una)?\s+ruta|ruta|quiero\s+ir|d[oó]nde\s+queda|donde\s+queda)\s+(?:hacia\s+|hasta\s+|para\s+|a\s+la\s+|a\s+el\s+|al\s+|a\s+|el\s+|la\s+)?/i;
+      let prev = '';
+      for (let i = 0; i < 2 && s !== prev; i++) {
+        prev = s;
+        s = s.replace(leadRe, '').trim();
+      }
+      s = s.replace(/\s+(?:m[aá]s\s+cercan[oa]s?|cerca\s+de\s+m[ií]|cerca\s+de\s+aqu[ií]|cercan[oa]s?)$/i, '').trim();
+      return s || String(rawText || '').trim();
+    }
+
+    function handleVoiceDestinationText(rawText) {
+      const cleaned = cleanSpokenDestinationQuery(rawText);
+      const statusEl = document.getElementById('map-dest-search-status');
+      if (!cleaned) {
+        if (statusEl) statusEl.textContent = 'No se captó destino — escribe o toca el mapa';
+        return;
+      }
+      const norm = normalizeSearchPlaceText(cleaned);
+      if (norm === 'casa' || norm === 'mi casa' || norm === 'hogar') {
+        if (navState.home && typeof navState.home.lat === 'number') {
+          showJoyToast('Ruta por voz', 'Iniciando ruta a Casa', 'info');
+          setJoyDestination(navState.home);
+          return;
+        }
+        triggerMapQuickHome();
+        return;
+      }
+      if (norm === 'trabajo' || norm === 'mi trabajo' || norm === 'oficina') {
+        if (navState.work && typeof navState.work.lat === 'number') {
+          showJoyToast('Ruta por voz', 'Iniciando ruta a Trabajo', 'info');
+          setJoyDestination(navState.work);
+          return;
+        }
+        handleQuickPlaceChip('work');
+        return;
+      }
+      const inp = document.getElementById('map-dest-search-input');
+      if (inp) inp.value = cleaned;
+      if (statusEl) statusEl.textContent = 'Buscando cerca: "' + cleaned + '"...';
+      runMapDestSearch(true);
+    }
+
+    window.onNativeVoiceEvent = function (ev) {
+      if (typeof ev === 'string') {
+        try { ev = JSON.parse(ev); } catch (e) { return; }
+      }
+      if (!ev || typeof ev !== 'object') return;
+      const st = ev.state || '';
+      const statusEl = document.getElementById('map-dest-search-status');
+      const inp = document.getElementById('map-dest-search-input');
+
+      if (st === 'listening' || st === 'speaking' || st === 'processing') {
+        _nativeVoiceListening = true;
+        const lblTxt = st === 'speaking' ? 'Captando...' : (st === 'processing' ? 'Procesando...' : 'Escuchando...');
+        setVoiceUiListening(true, lblTxt);
+        if (statusEl) statusEl.textContent = ev.message || (st === 'speaking' ? 'Captando tu voz...' : 'Di el destino ahora...');
+        return;
+      }
+      if (st === 'partial') {
+        _nativeVoiceListening = true;
+        setVoiceUiListening(true, 'Captando...');
+        if (ev.text && inp) inp.value = ev.text;
+        if (statusEl && ev.text) statusEl.textContent = 'Escuchando: "' + ev.text + '"';
+        return;
+      }
+      if (st === 'permission_requested') {
+        _nativeVoiceListening = false;
+        setVoiceUiListening(false, 'Por voz');
+        if (statusEl) statusEl.textContent = ev.message || 'Acepta el permiso de micrófono para buscar por voz';
+        showJoyToast('Permiso de micrófono', 'Acepta el permiso para activar la búsqueda por voz', 'info');
+        return;
+      }
+      if (st === 'result') {
+        resetVoiceUiState();
+        if (ev.text) {
+          handleVoiceDestinationText(ev.text);
+        } else {
+          if (statusEl) statusEl.textContent = 'No se captó voz — escribe tu destino';
+        }
+        return;
+      }
+      if (st === 'cancelled') {
+        resetVoiceUiState();
+        if (statusEl) statusEl.textContent = '';
+        return;
+      }
+      if (st === 'unavailable' || st === 'error') {
+        resetVoiceUiState();
+        const msg = ev.message || 'Dictado no disponible — escribe o toca el mapa';
+        if (statusEl) statusEl.textContent = msg;
+        if (st === 'unavailable') {
+          showJoyToast('Búsqueda por voz', msg, 'warn');
+        }
+        if (inp) inp.focus();
+      }
+    };
+
+    function triggerVoiceNav(fromPicker) {
+      const statusEl = document.getElementById('map-dest-search-status');
+
+      // 1. Native Android Head-Unit Voice Recognition (SpeechRecognizer + RecognizerIntent fallback)
+      if (window.AndroidBridge && typeof window.AndroidBridge.startVoiceNav === 'function') {
+        if (_nativeVoiceListening && typeof window.AndroidBridge.stopVoiceNav === 'function') {
+          try { window.AndroidBridge.stopVoiceNav(); } catch (e) { }
+          resetVoiceUiState();
+          if (statusEl) statusEl.textContent = 'Dictado cancelado';
+          return;
+        }
+        if (!fromPicker) openMapDestPicker();
+        _nativeVoiceListening = true;
+        setVoiceUiListening(true, 'Escuchando...');
+        if (statusEl) statusEl.textContent = 'Iniciando micrófono...';
+        try {
+          const raw = window.AndroidBridge.startVoiceNav();
+          if (raw) {
+            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (parsed && parsed.ok === false && parsed.mode === 'unavailable') {
+              resetVoiceUiState();
+              if (statusEl) statusEl.textContent = parsed.message || 'Motor de voz no instalado';
+              const inp = document.getElementById('map-dest-search-input');
+              if (inp) inp.focus();
+            }
+          }
+        } catch (err) {
+          resetVoiceUiState();
+          if (statusEl) statusEl.textContent = 'Error iniciando micrófono — escribe o toca el mapa';
+        }
+        return;
+      }
+
+      // 2. Desktop Browser Web Speech API Fallback
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
         if (!fromPicker) openMapDestPicker();
         if (statusEl) statusEl.textContent = 'Dictado no disponible — escribe o toca el mapa';
@@ -18968,9 +19147,7 @@
           joyVoiceRec = null;
         }
         if (!fromPicker) openMapDestPicker();
-        if (lbl) lbl.textContent = 'Escuchando...';
-        if (btn) btn.classList.add('text-[var(--accent)]', 'border-[var(--accent)]');
-        if (pickerBtn) pickerBtn.classList.add('text-[var(--accent)]', 'border-[var(--accent)]');
+        setVoiceUiListening(true, 'Escuchando...');
         if (statusEl) statusEl.textContent = 'Di el destino ahora...';
 
         joyVoiceRec = new SpeechRec();
@@ -18982,9 +19159,7 @@
           const spoken = ev && ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
           resetVoiceUiState();
           if (spoken) {
-            const inp = document.getElementById('map-dest-search-input');
-            if (inp) inp.value = spoken;
-            runMapDestSearch(true);
+            handleVoiceDestinationText(spoken);
           } else {
             if (statusEl) statusEl.textContent = 'No se captó voz — escribe tu destino';
           }
@@ -21399,17 +21574,34 @@
       showJoyToast('Recientes limpiados', 'Destino y Ruta vuelve a mostrar Casa', 'info');
     }
 
+    function triggerQuickNearbySearch(label, e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      const inp = document.getElementById('map-dest-search-input');
+      if (inp) inp.value = label;
+      runMapDestSearch(false);
+    }
+
     function renderPickerDefaultView() {
       const box = document.getElementById('map-dest-results-list');
       if (!box) return;
       lastPickerResults = [];
       let html = '';
 
+      html += '<div class="text-[10px] font-bold uppercase tracking-wider text-[var(--mute)] px-1" style="margin-bottom:4px;">Buscar cerca de ti</div>' +
+        '<div class="map-dest-nearby-strip">' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Gasolina\',event)" class="pressable map-dest-nearby-chip">⛽ Gasolina</button>' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Supermercado\',event)" class="pressable map-dest-nearby-chip">🛒 Supermercado</button>' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Farmacia\',event)" class="pressable map-dest-nearby-chip">💊 Farmacia</button>' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Parqueadero\',event)" class="pressable map-dest-nearby-chip">🅿️ Parqueo</button>' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Taller\',event)" class="pressable map-dest-nearby-chip">🔧 Taller</button>' +
+          '<button type="button" onclick="triggerQuickNearbySearch(\'Restaurante\',event)" class="pressable map-dest-nearby-chip">🍽️ Comida</button>' +
+        '</div>';
+
       if (navState.activeDest) {
         const idx = lastPickerResults.length;
         lastPickerResults.push(navState.activeDest);
         html += '<div class="map-dest-row" style="border-color: rgba(var(--arc), 0.45); background: rgba(var(--arc), 0.10);" onclick="closeMapDestPicker()">' +
-          '<div class="min-w-0 flex-1">' +
+          '<div class="min-w-0 flex-1" style="margin-right:8px;">' +
           '<div class="text-xs font-bold truncate" style="color: var(--accent);">Ruta activa: ' + escapeNavHtml(navState.activeDest.name) + '</div>' +
           '<div class="text-[11px] text-[var(--mute)] truncate">' + escapeNavHtml(navState.activeDest.subtitle || formatNavDistance(navState.totalDistM)) + '</div>' +
           '</div>' +
@@ -21422,7 +21614,7 @@
       }
 
       if (navState.recents && navState.recents.length > 0) {
-        html += '<div class="flex items-center justify-between px-1 pt-1">' +
+        html += '<div class="flex items-center justify-between px-1 pt-1" style="margin-bottom:4px;">' +
           '<span class="text-[10px] font-bold uppercase tracking-wider text-[var(--mute)]">Últimos destinos</span>' +
           '<button type="button" id="btn-clear-all-recents" onclick="clearAllNavRecents(event)" class="pressable text-[10px] font-semibold px-2 py-0.5 rounded-lg" style="color:var(--mute);background:rgba(148,163,184,0.12);">Limpiar</button>' +
           '</div>';
@@ -21431,9 +21623,9 @@
           lastPickerResults.push(rec);
           const distStr = formatNavDistance(haversineMeters(lastGpsCoords[0], lastGpsCoords[1], rec.lat, rec.lon));
           html += '<div class="map-dest-row" onclick="pickSearchResultByIndex(' + idx + ')">' +
-            '<div class="min-w-0 flex-1">' +
+            '<div class="min-w-0 flex-1" style="margin-right:8px;">' +
             '<div class="text-xs font-semibold truncate">' + escapeNavHtml(rec.name) + '</div>' +
-            '<div class="text-[11px] text-[var(--mute)] truncate">' + escapeNavHtml((rec.subtitle ? rec.subtitle + ' · ' : '') + distStr) + '</div>' +
+            '<div class="text-[11px] text-[var(--mute)] truncate"><span class="map-dest-dist-badge">' + escapeNavHtml(distStr) + '</span>' + escapeNavHtml(rec.subtitle || '') + '</div>' +
             '</div>' +
             '<div class="flex items-center shrink-0">' +
             '<button type="button" onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Guardar como Casa">🏠</button>' +
@@ -21444,12 +21636,13 @@
             '</div>';
         });
       } else if (!navState.activeDest) {
-        html += '<div class="text-xs text-[var(--mute)] px-2 py-4 text-center leading-relaxed">' +
-          'Escribe una dirección o sitio (ej: <b>Parque Caldas</b>, <b>Terminal</b>, <b>Campanario</b>)<br/>' +
-          'o pulsa <b>📍 Tocar en el mapa</b> para fijar cualquier calle con un toque.' +
+        html += '<div class="text-xs text-[var(--mute)] px-2 py-3 text-center leading-relaxed">' +
+          'Escribe un sitio, marca o dirección (ej: <b>Terpel</b>, <b>D1</b>, <b>Campanario</b>, <b>Calle 5</b>)<br/>' +
+          'o pulsa <b>📍 Tocar en el mapa</b> para marcar cualquier punto.' +
           '</div>';
       }
       box.innerHTML = html;
+      box.scrollTop = 0;
     }
 
     function renderPickerSearchResults(results) {
@@ -21462,20 +21655,49 @@
       }
       let html = '';
       lastPickerResults.forEach((item, idx) => {
-        const distStr = formatNavDistance(haversineMeters(lastGpsCoords[0], lastGpsCoords[1], item.lat, item.lon));
+        const distM = typeof item.distM === 'number' && isFinite(item.distM)
+          ? item.distM
+          : haversineMeters(lastGpsCoords[0], lastGpsCoords[1], item.lat, item.lon);
+        const distStr = formatNavDistance(distM);
         html += '<div class="map-dest-row" onclick="pickSearchResultByIndex(' + idx + ')">' +
-          '<div class="min-w-0 flex-1">' +
+          '<div class="min-w-0 flex-1" style="margin-right:8px;">' +
           '<div class="text-xs font-semibold truncate">' + escapeNavHtml(item.name) + '</div>' +
-          '<div class="text-[11px] text-[var(--mute)] truncate">' + escapeNavHtml((item.subtitle ? item.subtitle + ' · ' : '') + distStr) + '</div>' +
+          '<div class="text-[11px] text-[var(--mute)] truncate"><span class="map-dest-dist-badge">' + escapeNavHtml(distStr) + '</span>' + escapeNavHtml(item.subtitle || 'Ubicación cercana') + '</div>' +
           '</div>' +
-          '<div class="flex items-center gap-1 shrink-0">' +
-          '<button onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Fijar como Casa">🏠</button>' +
-          '<button onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Fijar como Trabajo">💼</button>' +
-          '<span class="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 text-[11px] font-bold">Ir</span>' +
+          '<div class="flex items-center shrink-0">' +
+          '<button type="button" onclick="saveSearchResultAsFavorite(\'home\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" title="Fijar como Casa">🏠</button>' +
+          '<button type="button" onclick="saveSearchResultAsFavorite(\'work\',' + idx + ',event)" class="pressable w-7 h-7 rounded-lg bg-current/10 flex items-center justify-center text-[11px]" style="margin-left:4px;" title="Fijar como Trabajo">💼</button>' +
+          '<span class="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-slate-950 text-[11px] font-bold" style="margin-left:4px;">Ir</span>' +
           '</div>' +
           '</div>';
       });
       box.innerHTML = html;
+      box.scrollTop = 0;
+    }
+
+    function normalizeSearchPlaceText(str) {
+      let s = String(str || '').toLowerCase().trim();
+      try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
+      return s.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function resolveArcGisCategoryForSpanishQueryJs(normQ) {
+      const map = {
+        gasolina: 'Gas Station', gasolinera: 'Gas Station', gasolineras: 'Gas Station',
+        bomba: 'Gas Station', bombas: 'Gas Station', combustible: 'Gas Station',
+        'estacion de servicio': 'Gas Station', eds: 'Gas Station', tanquear: 'Gas Station',
+        farmacia: 'Pharmacy', farmacias: 'Pharmacy', drogueria: 'Pharmacy', droguerias: 'Pharmacy',
+        parqueadero: 'Parking', parqueaderos: 'Parking', parqueo: 'Parking', estacionamiento: 'Parking', parking: 'Parking',
+        supermercado: 'Grocery,Supermarket', supermercados: 'Grocery,Supermarket', mercado: 'Grocery,Supermarket',
+        hospital: 'Hospital,Medical Clinic', hospitales: 'Hospital,Medical Clinic', clinica: 'Hospital,Medical Clinic', clinicas: 'Hospital,Medical Clinic', urgencias: 'Hospital,Medical Clinic',
+        restaurante: 'Food,Coffee Shop', restaurantes: 'Food,Coffee Shop', comida: 'Food,Coffee Shop', almuerzo: 'Food,Coffee Shop', cafe: 'Food,Coffee Shop',
+        taller: 'Automotive Repair,Car Wash,Auto Parts', talleres: 'Automotive Repair,Car Wash,Auto Parts', mecanico: 'Automotive Repair,Car Wash,Auto Parts', montallantas: 'Automotive Repair,Car Wash,Auto Parts', lavadero: 'Automotive Repair,Car Wash,Auto Parts',
+        cajero: 'ATM,Bank', cajeros: 'ATM,Bank', banco: 'ATM,Bank', bancos: 'ATM,Bank', atm: 'ATM,Bank',
+        hotel: 'Hotel', hoteles: 'Hotel',
+        'centro comercial': 'Shopping Center', mall: 'Shopping Center',
+        parque: 'Park', parques: 'Park'
+      };
+      return map[normQ] || null;
     }
 
     function parseRawCoordQuery(q) {
@@ -21484,28 +21706,85 @@
       const lat = parseFloat(m[1]);
       const lon = parseFloat(m[2]);
       if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-      return { name: 'Coordenada directa', subtitle: lat.toFixed(5) + ', ' + lon.toFixed(5), lat: lat, lon: lon };
+      return { name: 'Coordenada directa', subtitle: lat.toFixed(5) + ', ' + lon.toFixed(5), lat: lat, lon: lon, distM: haversineMeters(lastGpsCoords[0], lastGpsCoords[1], lat, lon) };
     }
 
-    function matchLocalNavPlaces(qLower) {
+    function matchLocalNavPlaces(query) {
+      const normQ = normalizeSearchPlaceText(query);
+      if (!normQ) return [];
       const pool = [];
-      if (navState.home) pool.push(Object.assign({}, navState.home, { name: 'Casa · ' + navState.home.name }));
-      if (navState.work) pool.push(Object.assign({}, navState.work, { name: 'Trabajo · ' + navState.work.name }));
-      (navState.recents || []).forEach(r => pool.push(r));
+      if (navState.home) pool.push(Object.assign({}, navState.home, { name: 'Casa · ' + navState.home.name, isLocalSaved: true }));
+      if (navState.work) pool.push(Object.assign({}, navState.work, { name: 'Trabajo · ' + navState.work.name, isLocalSaved: true }));
+      (navState.recents || []).forEach(r => pool.push(Object.assign({}, r, { isLocalSaved: true })));
       return pool.filter(p => {
-        const hay = ((p.name || '') + ' ' + (p.subtitle || '')).toLowerCase();
-        return hay.indexOf(qLower) !== -1;
+        const hay = normalizeSearchPlaceText((p.name || '') + ' ' + (p.subtitle || ''));
+        return hay.indexOf(normQ) !== -1;
       });
+    }
+
+    function mergeAndRankNearbyPlaces(query, localMatches, remoteMatches, biasLat, biasLon) {
+      const normQ = normalizeSearchPlaceText(query);
+      const isCatQuery = !!resolveArcGisCategoryForSpanishQueryJs(normQ);
+      const combined = (localMatches || []).concat(remoteMatches || []).map(function (item) {
+        if (!item || typeof item.lat !== 'number' || typeof item.lon !== 'number' || !isFinite(item.lat) || !isFinite(item.lon)) return null;
+        if (item.lat === 0 && item.lon === 0) return null;
+        const d = haversineMeters(biasLat, biasLon, item.lat, item.lon);
+        return Object.assign({}, item, { distM: d });
+      }).filter(Boolean);
+
+      // Sort strictly closest-first BEFORE dedupe so nearest representative always survives
+      combined.sort(function (a, b) { return a.distM - b.distM; });
+
+      // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
+      // Never collapse distinct branches (e.g. Terpel / D1 / Exito) that are far apart!
+      const deduped = [];
+      for (let i = 0; i < combined.length; i++) {
+        const item = combined[i];
+        const normNm = normalizeSearchPlaceText(item.name);
+        const dup = deduped.some(function (existing) {
+          const d = haversineMeters(existing.lat, existing.lon, item.lat, item.lon);
+          if (d < 65) return true;
+          return d < 220 && normalizeSearchPlaceText(existing.name) === normNm;
+        });
+        if (!dup) deduped.push(item);
+      }
+
+      const localBucket = deduped.filter(function (x) { return x.distM <= 35000; });
+      const regionalBucket = deduped.filter(function (x) { return x.distM > 35000 && x.distM <= 150000; });
+      const farBucket = deduped.filter(function (x) { return x.distM > 150000; });
+
+      const hasLocalExact = localBucket.some(function (x) { return normalizeSearchPlaceText(x.name) === normQ; });
+      let distantExactCity = null;
+      if (!hasLocalExact && !isCatQuery) {
+        const farPool = regionalBucket.concat(farBucket);
+        for (let k = 0; k < farPool.length; k++) {
+          const cand = farPool[k];
+          const catL = String(cand.category || '').toLowerCase();
+          const isCityLike = cand.isMajorAdmin || catL === 'city' || catL === 'locality' || catL === 'subregion' || catL === 'town' || catL === 'state';
+          if (isCityLike && normalizeSearchPlaceText(cand.name) === normQ) {
+            distantExactCity = cand;
+            break;
+          }
+        }
+      }
+
+      const out = [];
+      if (distantExactCity) out.push(distantExactCity);
+      const allBuckets = localBucket.concat(regionalBucket).concat(farBucket);
+      for (let j = 0; j < allBuckets.length && out.length < 14; j++) {
+        if (allBuckets[j] !== distantExactCity) out.push(allBuckets[j]);
+      }
+      return out;
     }
 
     async function fetchNominatimCandidates(trimmed, biasLat, biasLon) {
       try {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5500) : null;
-        const vb = (biasLon - 0.18).toFixed(4) + ',' + (biasLat + 0.18).toFixed(4) + ',' +
-          (biasLon + 0.18).toFixed(4) + ',' + (biasLat - 0.18).toFixed(4);
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5000) : null;
+        const vb = (biasLon - 0.32).toFixed(4) + ',' + (biasLat + 0.32).toFixed(4) + ',' +
+          (biasLon + 0.32).toFixed(4) + ',' + (biasLat - 0.32).toFixed(4);
         const nUrl = 'https://nominatim.openstreetmap.org/search?q=' + encodeURIComponent(trimmed) +
-          '&format=jsonv2&addressdetails=1&accept-language=es&countrycodes=co&viewbox=' + encodeURIComponent(vb) + '&limit=6';
+          '&format=jsonv2&addressdetails=1&accept-language=es&countrycodes=co&viewbox=' + encodeURIComponent(vb) + '&bounded=1&limit=10';
         const resp = await fetch(nUrl, ctrl ? { signal: ctrl.signal } : undefined);
         if (timer) clearTimeout(timer);
         if (!resp.ok) return [];
@@ -21518,20 +21797,69 @@
           const sub = [ad.road && r.name ? ad.road : '', ad.neighbourhood || ad.suburb, ad.city || ad.town || ad.county, ad.state].filter(Boolean).join(', ');
           const lat = parseFloat(r.lat);
           const lon = parseFloat(r.lon);
-          return { name: name, subtitle: sub || (parts.slice(1, 4).join(',').trim()), lat: lat, lon: lon };
+          return { name: name, subtitle: sub || (parts.slice(1, 4).join(',').trim()), category: r.type || '', lat: lat, lon: lon };
         }).filter(x => isFinite(x.lat) && isFinite(x.lon) && (x.lat !== 0 || x.lon !== 0));
       } catch (e) {
         return [];
       }
     }
 
-    async function fetchArcGisCandidates(trimmed, biasLat, biasLon) {
+    async function fetchPhotonCandidates(trimmed, biasLat, biasLon) {
       try {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5500) : null;
-        const aUrl = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=' +
-          encodeURIComponent(trimmed) + '&location=' + biasLon.toFixed(4) + ',' + biasLat.toFixed(4) +
-          '&countryCode=COL&outFields=PlaceName,Place_addr,City,Region&maxLocations=5&f=json';
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5000) : null;
+        const pUrl = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(trimmed) +
+          '&lat=' + biasLat.toFixed(5) + '&lon=' + biasLon.toFixed(5) + '&lang=es&limit=15&location_bias_scale=0.8';
+        const resp = await fetch(pUrl, ctrl ? { signal: ctrl.signal } : undefined);
+        if (timer) clearTimeout(timer);
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        const feats = data && Array.isArray(data.features) ? data.features : [];
+        return feats.map(f => {
+          const coords = f && f.geometry && Array.isArray(f.geometry.coordinates) ? f.geometry.coordinates : null;
+          if (!coords || coords.length < 2) return null;
+          const p = f.properties || {};
+          const cc = String(p.countrycode || '').toUpperCase();
+          const lat = parseFloat(coords[1]);
+          const lon = parseFloat(coords[0]);
+          if (!isFinite(lat) || !isFinite(lon)) return null;
+          if (cc && cc !== 'CO' && haversineMeters(biasLat, biasLon, lat, lon) > 250000) return null;
+          const streetLine = [p.street, p.housenumber].filter(Boolean).join(' ');
+          const name = p.name || streetLine || 'Lugar';
+          const sub = [p.name && streetLine ? streetLine : '', p.district, p.city || p.county, p.state && p.state !== p.city ? p.state : ''].filter(Boolean).join(', ');
+          const pType = String(p.type || '').toLowerCase();
+          return {
+            name: name,
+            subtitle: sub,
+            category: p.osm_value || pType,
+            isMajorAdmin: pType === 'city' || pType === 'town' || pType === 'state',
+            lat: lat,
+            lon: lon
+          };
+        }).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function fetchArcGisCandidates(trimmed, biasLat, biasLon, localOnly, categoryOverride) {
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5000) : null;
+        let aUrl = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&forStorage=false&langCode=es';
+        if (categoryOverride) {
+          aUrl += '&category=' + encodeURIComponent(categoryOverride);
+        } else {
+          aUrl += '&SingleLine=' + encodeURIComponent(trimmed);
+        }
+        aUrl += '&location=' + biasLon.toFixed(5) + ',' + biasLat.toFixed(5);
+        if (localOnly) {
+          const d = 0.35;
+          aUrl += '&searchExtent=' + (biasLon - d).toFixed(5) + ',' + (biasLat - d).toFixed(5) + ',' + (biasLon + d).toFixed(5) + ',' + (biasLat + d).toFixed(5) + '&maxLocations=15';
+        } else {
+          aUrl += '&countryCode=COL&maxLocations=10';
+        }
+        aUrl += '&outFields=PlaceName,Place_addr,ShortLabel,City,Region,Type,Nbrhd,StAddr';
         const resp = await fetch(aUrl, ctrl ? { signal: ctrl.signal } : undefined);
         if (timer) clearTimeout(timer);
         if (!resp.ok) return [];
@@ -21540,9 +21868,13 @@
         return cands.map(c => {
           const loc = c.location || {};
           const at = c.attributes || {};
+          const t = String(at.Type || '');
+          const tLow = t.toLowerCase();
           return {
-            name: at.PlaceName || c.address || 'Dirección',
-            subtitle: at.Place_addr || [at.City, at.Region].filter(Boolean).join(', '),
+            name: at.PlaceName || at.ShortLabel || c.address || 'Dirección',
+            subtitle: at.Place_addr || [at.StAddr, at.Nbrhd, at.City, at.Region].filter(Boolean).join(', '),
+            category: t,
+            isMajorAdmin: tLow === 'city' || tLow === 'locality' || tLow === 'subregion' || tLow === 'state',
             lat: loc.y,
             lon: loc.x
           };
@@ -21552,32 +21884,77 @@
       }
     }
 
+    const _pendingNativeMapSearches = {};
+    let _nativeMapSearchReqSeq = 1;
+
+    window.onNativeMapSearchResults = function (payload) {
+      if (typeof payload === 'string') {
+        try { payload = JSON.parse(payload); } catch (e) { return; }
+      }
+      if (!payload || typeof payload.reqId !== 'number') return;
+      const entry = _pendingNativeMapSearches[payload.reqId];
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      delete _pendingNativeMapSearches[payload.reqId];
+      entry.resolve(Array.isArray(payload.results) ? payload.results : []);
+    };
+
+    function searchMapPlacesViaNativeBridge(trimmed, biasLat, biasLon) {
+      return new Promise(function (resolve) {
+        const reqId = _nativeMapSearchReqSeq++;
+        const timer = setTimeout(function () {
+          if (_pendingNativeMapSearches[reqId]) {
+            delete _pendingNativeMapSearches[reqId];
+            resolve(null);
+          }
+        }, 6500);
+        _pendingNativeMapSearches[reqId] = { resolve: resolve, timer: timer };
+        try {
+          window.AndroidBridge.searchMapPlacesAsync(reqId, trimmed, biasLat, biasLon);
+        } catch (e) {
+          clearTimeout(timer);
+          delete _pendingNativeMapSearches[reqId];
+          resolve(null);
+        }
+      });
+    }
+
     async function searchMapDestinations(query) {
       const trimmed = String(query || '').trim();
       const rawCoord = parseRawCoordQuery(trimmed);
       if (rawCoord) return [rawCoord];
 
-      const localMatches = matchLocalNavPlaces(trimmed.toLowerCase());
+      const localMatches = matchLocalNavPlaces(trimmed);
       const biasLat = lastGpsCoords[0];
       const biasLon = lastGpsCoords[1];
 
-      const batches = await Promise.all([
-        fetchNominatimCandidates(trimmed, biasLat, biasLon),
-        fetchArcGisCandidates(trimmed, biasLat, biasLon)
-      ]);
-      const combined = localMatches.concat(batches[0] || []).concat(batches[1] || []);
-      const deduped = [];
-      for (let i = 0; i < combined.length; i++) {
-        const item = combined[i];
-        const dup = deduped.some(existing => {
-          const close = haversineMeters(existing.lat, existing.lon, item.lat, item.lon) < 75;
-          const sameNm = existing.name && item.name && existing.name.toLowerCase() === item.name.toLowerCase();
-          return close || sameNm;
-        });
-        if (!dup) deduped.push(item);
-        if (deduped.length >= 8) break;
+      // 1. Prefer native Kotlin multi-engine search on Android head unit (bypasses Chrome 61 CORS/UA limits)
+      if (window.AndroidBridge && typeof window.AndroidBridge.searchMapPlacesAsync === 'function') {
+        const nativeRes = await searchMapPlacesViaNativeBridge(trimmed, biasLat, biasLon);
+        if (Array.isArray(nativeRes)) {
+          return mergeAndRankNearbyPlaces(trimmed, localMatches, nativeRes, biasLat, biasLon);
+        }
       }
-      return deduped;
+
+      // 2. Direct browser parallel multi-engine fallback (Desktop preview or native timeout)
+      const normQ = normalizeSearchPlaceText(trimmed);
+      const catOverride = resolveArcGisCategoryForSpanishQueryJs(normQ);
+      const jobs = [
+        fetchArcGisCandidates(trimmed, biasLat, biasLon, true, null),
+        fetchPhotonCandidates(trimmed, biasLat, biasLon),
+        fetchNominatimCandidates(trimmed, biasLat, biasLon)
+      ];
+      if (catOverride) {
+        jobs.unshift(fetchArcGisCandidates(trimmed, biasLat, biasLon, true, catOverride));
+      } else {
+        jobs.push(fetchArcGisCandidates(trimmed, biasLat, biasLon, false, null));
+      }
+      const batches = await Promise.all(jobs);
+      let remoteAll = [];
+      for (let i = 0; i < batches.length; i++) {
+        if (Array.isArray(batches[i])) remoteAll = remoteAll.concat(batches[i]);
+      }
+      return mergeAndRankNearbyPlaces(trimmed, localMatches, remoteAll, biasLat, biasLon);
     }
 
     function onMapDestSearchInput() {
@@ -21602,10 +21979,14 @@
         return;
       }
       const nonce = ++mapSearchNonce;
-      if (statusEl) statusEl.textContent = 'Buscando...';
+      if (statusEl) statusEl.textContent = 'Buscando más cercanos...';
       const results = await searchMapDestinations(q);
       if (nonce !== mapSearchNonce) return;
-      if (statusEl) statusEl.textContent = results.length + (results.length === 1 ? ' resultado' : ' resultados');
+      if (statusEl) {
+        statusEl.textContent = results.length === 0
+          ? '0 resultados'
+          : (results.length === 1 ? '1 lugar cercano' : (results.length + ' más cercanos'));
+      }
       renderPickerSearchResults(results);
       if (autoPickFirst && results.length === 1) {
         setJoyDestination(results[0]);

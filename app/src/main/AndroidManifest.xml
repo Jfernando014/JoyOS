@@ -35,8 +35,9 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
-    <!-- Audio Focus & Volume Control -->
+    <!-- Audio Focus, Voice Search & Volume Control -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Process Optimization & System Controls -->
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
@@ -47,6 +48,16 @@
 
     <!-- Over-The-Air (OTA) Package Installation -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- Allow Android 11+ visibility into Speech Recognition engines (harmless on Android 8.1) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"

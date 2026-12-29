@@ -2,6 +2,7 @@ package com.joyos.launcher
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -37,6 +38,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.telephony.TelephonyManager
 import android.util.Log
 import android.util.LruCache
@@ -57,6 +61,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -320,7 +325,9 @@ class MainActivity : ComponentActivity() {
             isPhoneTelemetryServerRunning = { phoneTelemetryServer.isRunning() },
             onAnswerCallAction = { answerBtOrTelecomCall() },
             onEndCallAction = { endBtOrTelecomCall() },
-            onDialCallAction = { number -> dialBtHfpCall(number) }
+            onDialCallAction = { number -> dialBtHfpCall(number) },
+            onStartVoiceNav = { startNativeVoiceRecognition() },
+            onStopVoiceNav = { stopNativeVoiceRecognition(silent = false) }
         )
 
         hcnRadioController = HcnRadioController(applicationContext) { radioJson ->
@@ -2602,6 +2609,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try { stopNativeVoiceRecognition(silent = true) } catch (_: Throwable) {}
         try { stopInteractiveBtScan(resumeObdBg = false) } catch (_: Throwable) {}
         try { window.decorView.viewTreeObserver.removeOnGlobalLayoutListener(imeLayoutListener) } catch (_: Throwable) {}
         try { mediaPollHandler.removeCallbacksAndMessages(null) } catch (_: Throwable) {}
@@ -2701,6 +2709,21 @@ class MainActivity : ComponentActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1002) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted && pendingVoiceAfterPermission) {
+                pendingVoiceAfterPermission = false
+                runOnUiThread { startNativeVoiceRecognition() }
+            } else {
+                pendingVoiceAfterPermission = false
+                emitNativeVoiceEvent(JSONObject().apply {
+                    put("state", "error")
+                    put("code", -2)
+                    put("message", "Permiso de micrófono denegado. Actívalo en Ajustes de Android.")
+                })
+            }
+            return
+        }
         if (requestCode == 1001) {
             try { gpsManager.startTracking() } catch (_: Throwable) {}
             try { obdManager.start(lifecycleScope) } catch (_: Throwable) {}
@@ -3434,6 +3457,314 @@ class MainActivity : ComponentActivity() {
                 Log.w("JoyOS", "Silent background OTA check skipped: ${e.message}")
             }
         }
+    }
+
+    // ─── Native Android Voice Search (SpeechRecognizer Inline + RecognizerIntent Fallback) ────
+
+    private var speechRecognizer: SpeechRecognizer? = null
+    @Volatile private var voiceListeningActive: Boolean = false
+    @Volatile private var voiceReceivedSpeech: Boolean = false
+    @Volatile private var pendingVoiceAfterPermission: Boolean = false
+    private val voiceHandler = Handler(Looper.getMainLooper())
+    private var voiceTimeoutRunnable: Runnable? = null
+
+    private val voiceActivityLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        voiceListeningActive = false
+        clearVoiceWatchdog()
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val best = matches?.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+            if (best.isNotEmpty()) {
+                val alts = JSONArray()
+                matches?.take(3)?.forEach { if (!it.isNullOrBlank()) alts.put(it.trim()) }
+                emitNativeVoiceEvent(JSONObject().apply {
+                    put("state", "result")
+                    put("text", best)
+                    put("alternatives", alts)
+                    put("mode", "intent_activity")
+                })
+            } else {
+                emitNativeVoiceEvent(JSONObject().apply {
+                    put("state", "error")
+                    put("code", SpeechRecognizer.ERROR_NO_MATCH)
+                    put("message", "No se captó ningún destino — intenta de nuevo")
+                })
+            }
+        } else {
+            emitNativeVoiceEvent(JSONObject().apply {
+                put("state", "cancelled")
+            })
+        }
+    }
+
+    private fun emitNativeVoiceEvent(payload: JSONObject) {
+        runOnUiThread {
+            try {
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "if (typeof window.onNativeVoiceEvent === 'function') window.onNativeVoiceEvent($payload);",
+                        null
+                    )
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun clearVoiceWatchdog() {
+        voiceTimeoutRunnable?.let { voiceHandler.removeCallbacks(it) }
+        voiceTimeoutRunnable = null
+    }
+
+    private fun buildVoiceRecognizerIntent(): Intent {
+        return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-CO")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-CO")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Di el destino (ej: Campanario, Terpel, Casa)")
+        }
+    }
+
+    private fun canResolveVoiceActivity(): Boolean {
+        return try {
+            val intent = buildVoiceRecognizerIntent()
+            packageManager.queryIntentActivities(intent, 0).isNotEmpty()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun destroySpeechRecognizerOnMain() {
+        clearVoiceWatchdog()
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Throwable) {}
+        speechRecognizer = null
+        voiceListeningActive = false
+        voiceReceivedSpeech = false
+    }
+
+    private fun launchVoiceRecognizerActivityOnMain(): Boolean {
+        return try {
+            if (!canResolveVoiceActivity()) return false
+            voiceListeningActive = true
+            emitNativeVoiceEvent(JSONObject().apply {
+                put("state", "listening")
+                put("mode", "intent_activity")
+                put("message", "Escuchando destino...")
+            })
+            voiceActivityLauncher.launch(buildVoiceRecognizerIntent())
+            true
+        } catch (e: Throwable) {
+            voiceListeningActive = false
+            Log.w("JoyOS", "Voice activity fallback failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun mapSpeechErrorToSpanish(errorCode: Int): String {
+        return when (errorCode) {
+            SpeechRecognizer.ERROR_NO_MATCH -> "No te entendí — intenta hablar más cerca del micrófono"
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No se detectó voz — intenta hablar de nuevo"
+            SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Sin internet para dictado por voz — escribe o toca el mapa"
+            SpeechRecognizer.ERROR_AUDIO -> "No se pudo leer el micrófono de la radio"
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Falta permiso de micrófono para buscar por voz"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Motor de voz ocupado — intenta en 2 segundos"
+            else -> "No se pudo iniciar el dictado por voz (código $errorCode)"
+        }
+    }
+
+    private fun startNativeVoiceRecognition(): String {
+        val hasMicPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasMicPerm) {
+            pendingVoiceAfterPermission = true
+            runOnUiThread {
+                try {
+                    ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1002)
+                } catch (_: Throwable) {}
+            }
+            emitNativeVoiceEvent(JSONObject().apply {
+                put("state", "permission_requested")
+                put("message", "Acepta el permiso de micrófono para buscar por voz")
+            })
+            return JSONObject().apply {
+                put("ok", true)
+                put("mode", "requesting_permission")
+            }.toString()
+        }
+
+        val serviceAvail = try { SpeechRecognizer.isRecognitionAvailable(this) } catch (_: Throwable) { false }
+        val activityAvail = canResolveVoiceActivity()
+
+        if (!serviceAvail && !activityAvail) {
+            val msg = "Esta radio no tiene motor de voz instalado. Instala 'Google' o 'Servicios de voz de Google' desde Play Store (o usa el micrófono del teclado)."
+            emitNativeVoiceEvent(JSONObject().apply {
+                put("state", "unavailable")
+                put("message", msg)
+            })
+            return JSONObject().apply {
+                put("ok", false)
+                put("mode", "unavailable")
+                put("message", msg)
+            }.toString()
+        }
+
+        runOnUiThread {
+            if (voiceListeningActive) {
+                stopNativeVoiceRecognition(silent = false)
+                return@runOnUiThread
+            }
+            destroySpeechRecognizerOnMain()
+
+            if (serviceAvail) {
+                try {
+                    val sr = SpeechRecognizer.createSpeechRecognizer(this)
+                    speechRecognizer = sr
+                    voiceListeningActive = true
+                    voiceReceivedSpeech = false
+
+                    sr.setRecognitionListener(object : RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            emitNativeVoiceEvent(JSONObject().apply {
+                                put("state", "listening")
+                                put("mode", "speech_recognizer")
+                                put("message", "Escuchando... di el destino ahora")
+                            })
+                        }
+
+                        override fun onBeginningOfSpeech() {
+                            voiceReceivedSpeech = true
+                            emitNativeVoiceEvent(JSONObject().apply {
+                                put("state", "speaking")
+                                put("message", "Captando tu voz...")
+                            })
+                        }
+
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {
+                            emitNativeVoiceEvent(JSONObject().apply {
+                                put("state", "processing")
+                                put("message", "Procesando destino...")
+                            })
+                        }
+
+                        override fun onError(error: Int) {
+                            val hadSpeech = voiceReceivedSpeech
+                            destroySpeechRecognizerOnMain()
+                            val shouldFallback = !hadSpeech && activityAvail && (
+                                error == SpeechRecognizer.ERROR_CLIENT ||
+                                error == SpeechRecognizer.ERROR_SERVER ||
+                                error == SpeechRecognizer.ERROR_AUDIO ||
+                                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                            )
+                            if (shouldFallback && launchVoiceRecognizerActivityOnMain()) {
+                                return
+                            }
+                            emitNativeVoiceEvent(JSONObject().apply {
+                                put("state", "error")
+                                put("code", error)
+                                put("message", mapSpeechErrorToSpanish(error))
+                            })
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            val best = matches?.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+                            destroySpeechRecognizerOnMain()
+                            if (best.isNotEmpty()) {
+                                val alts = JSONArray()
+                                matches?.take(3)?.forEach { if (!it.isNullOrBlank()) alts.put(it.trim()) }
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "result")
+                                    put("text", best)
+                                    put("alternatives", alts)
+                                    put("mode", "speech_recognizer")
+                                })
+                            } else {
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "error")
+                                    put("code", SpeechRecognizer.ERROR_NO_MATCH)
+                                    put("message", mapSpeechErrorToSpanish(SpeechRecognizer.ERROR_NO_MATCH))
+                                })
+                            }
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            val partials = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            val text = partials?.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+                            if (text.isNotEmpty()) {
+                                voiceReceivedSpeech = true
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "partial")
+                                    put("text", text)
+                                })
+                            }
+                        }
+
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    })
+
+                    val watchdog = Runnable {
+                        if (voiceListeningActive) {
+                            destroySpeechRecognizerOnMain()
+                            emitNativeVoiceEvent(JSONObject().apply {
+                                put("state", "error")
+                                put("code", SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                                put("message", "Tiempo de escucha agotado — intenta de nuevo")
+                            })
+                        }
+                    }
+                    voiceTimeoutRunnable = watchdog
+                    voiceHandler.postDelayed(watchdog, 12000L)
+
+                    emitNativeVoiceEvent(JSONObject().apply {
+                        put("state", "listening")
+                        put("mode", "speech_recognizer")
+                        put("message", "Escuchando... di el destino ahora")
+                    })
+                    sr.startListening(buildVoiceRecognizerIntent())
+                    return@runOnUiThread
+                } catch (e: Throwable) {
+                    Log.w("JoyOS", "SpeechRecognizer init failed, trying activity fallback: ${e.message}")
+                    destroySpeechRecognizerOnMain()
+                }
+            }
+
+            if (!launchVoiceRecognizerActivityOnMain()) {
+                emitNativeVoiceEvent(JSONObject().apply {
+                    put("state", "unavailable")
+                    put("message", "Motor de voz no disponible en esta radio — escribe o usa el micrófono del teclado")
+                })
+            }
+        }
+
+        return JSONObject().apply {
+            put("ok", true)
+            put("mode", if (serviceAvail) "speech_recognizer" else "intent_activity")
+        }.toString()
+    }
+
+    private fun stopNativeVoiceRecognition(silent: Boolean): Boolean {
+        val wasActive = voiceListeningActive || speechRecognizer != null
+        runOnUiThread {
+            destroySpeechRecognizerOnMain()
+            if (!silent) {
+                emitNativeVoiceEvent(JSONObject().apply {
+                    put("state", "cancelled")
+                })
+            }
+        }
+        return wasActive
     }
 
     private fun scheduleBootHardwareOptimization() {
