@@ -73,6 +73,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -3211,7 +3212,8 @@ class AndroidBridge(
         val lon: Double,
         val distM: Double,
         val source: String,
-        val isMajorAdmin: Boolean = false
+        val isMajorAdmin: Boolean = false,
+        val providerScore: Double = 100.0
     )
 
     private fun normalizePlaceText(raw: String): String {
@@ -3230,6 +3232,95 @@ class AndroidBridge(
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2.0) * sin(dLon / 2.0)
         return r * 2.0 * atan2(sqrt(a), sqrt((1.0 - a).coerceAtLeast(0.0)))
+    }
+
+    private fun nearestColombiaCityForAddressBias(lat: Double, lon: Double): String? {
+        val cities = listOf(
+            Triple("Popayán", 2.4419, -76.6063),
+            Triple("Cali", 3.4516, -76.5320),
+            Triple("Pasto", 1.2136, -77.2811),
+            Triple("Bogotá", 4.7110, -74.0721),
+            Triple("Medellín", 6.2442, -75.5812),
+            Triple("Neiva", 2.9273, -75.2819),
+            Triple("Armenia", 4.5339, -75.6811),
+            Triple("Pereira", 4.8133, -75.6961),
+            Triple("Palmira", 3.5394, -76.3036),
+            Triple("Santander de Quilichao", 3.0094, -76.4849)
+        )
+        var bestName: String? = null
+        var bestDist = 45000.0
+        for ((name, cLat, cLon) in cities) {
+            val d = haversineMetersKt(lat, lon, cLat, cLon)
+            if (d < bestDist) {
+                bestDist = d
+                bestName = name
+            }
+        }
+        return bestName
+    }
+
+    private fun enrichStreetAddressQuery(trimmed: String, biasLat: Double, biasLon: Double): String {
+        val norm = normalizePlaceText(trimmed)
+        val looksLikeStreet = Regex("^(?:calle|cll|cl|carrera|cra|cr|kr|avenida|av|transversal|tv|diagonal|dg|manzana|mz)\\b").containsMatchIn(norm)
+        if (!looksLikeStreet || trimmed.contains(",")) return trimmed
+        val city = nearestColombiaCityForAddressBias(biasLat, biasLon) ?: return trimmed
+        val normCity = normalizePlaceText(city)
+        return if (norm.contains(normCity)) trimmed else "$trimmed, $city"
+    }
+
+    private fun computePlaceRelevanceScoreKt(cand: NativePlaceCandidate, normQ: String, isCategoryQuery: Boolean): Double {
+        if (isCategoryQuery) {
+            val catScore = if (cand.source == "arcgis_cat") 95.0 else 92.0
+            return catScore
+        }
+        val normName = normalizePlaceText(cand.name)
+        val normSub = normalizePlaceText(cand.subtitle)
+        val fullHay = "$normName $normSub".trim()
+        val qTokens = normQ.split(" ").filter { it.isNotEmpty() }
+        val nameTokens = normName.split(" ").filter { it.isNotEmpty() }.toSet()
+        val fullTokens = fullHay.split(" ").filter { it.isNotEmpty() }.toSet()
+
+        var rel = when {
+            normName == normQ -> 100.0
+            normName.startsWith("$normQ ") || normName.endsWith(" $normQ") || normName.contains(" $normQ ") -> 94.0
+            normName.startsWith(normQ) -> 91.0
+            qTokens.isNotEmpty() && qTokens.all { tok -> nameTokens.contains(tok) || normName.contains(tok) } -> 88.0
+            normName.contains(normQ) -> 85.0
+            qTokens.isNotEmpty() && qTokens.all { tok -> fullTokens.contains(tok) || fullHay.contains(tok) } -> 80.0
+            qTokens.isNotEmpty() -> {
+                val matched = qTokens.count { tok -> fullTokens.contains(tok) || fullHay.contains(tok) }
+                if (matched > 0) 48.0 + (26.0 * matched / qTokens.size.toDouble()) else 32.0
+            }
+            else -> 40.0
+        }
+
+        // Demote auxiliary sub-nodes like "Parqueadero Exito" when user searched "Exito" (not "parqueadero")
+        val catLow = cand.category.lowercase(Locale.ROOT)
+        val queryWantsParking = normQ.contains("parque") || normQ.contains("parking") || normQ.contains("estacion")
+        if (!queryWantsParking && (catLow == "parking" || normName.startsWith("parqueadero "))) {
+            rel -= 14.0
+        }
+
+        // Boost major landmarks (malls, hospitals, airports, terminals, universities) above minor offices/sub-nodes
+        if (catLow in setOf("mall", "shopping center", "shopping_center", "airport", "hospital", "bus_station", "university", "commercial")) {
+            rel += 9.0
+        }
+
+        // Promote exact major city/municipality match (e.g. searching "Cali" or "Pasto" from Popayan)
+        if (cand.isMajorAdmin && normName == normQ) {
+            rel += 24.0
+        }
+
+        // Slight provider quality tie-breaker
+        if (cand.providerScore in 1.0..99.0 && cand.providerScore < 80.0) {
+            rel -= (80.0 - cand.providerScore) * 0.25
+        }
+        return rel.coerceIn(0.0, 128.0)
+    }
+
+    private fun computeProximityScoreKt(distM: Double): Double {
+        val distKm = (distM / 1000.0).coerceAtLeast(0.0)
+        return 100.0 / (1.0 + ln(1.0 + distKm * 0.85) * 0.65)
     }
 
     private fun resolveArcGisCategoryForSpanishQuery(normQuery: String): String? {
@@ -3319,6 +3410,8 @@ class AndroidBridge(
             val cands = root.optJSONArray("candidates") ?: return out
             for (i in 0 until cands.length()) {
                 val c = cands.optJSONObject(i) ?: continue
+                val cScore = c.optDouble("score", 100.0)
+                if (categoryOverride == null && cScore < 65.0) continue
                 val loc = c.optJSONObject("location") ?: continue
                 val cLat = loc.optDouble("y", Double.NaN)
                 val cLon = loc.optDouble("x", Double.NaN)
@@ -3343,8 +3436,7 @@ class AndroidBridge(
                     placeAddr.isNotEmpty() -> placeAddr
                     else -> listOf(stAddr, nbrhd, city, region).filter { it.isNotEmpty() }.distinct().joinToString(", ")
                 }
-                val isAdmin = typeStr.equals("City", ignoreCase = true) ||
-                    typeStr.equals("Locality", ignoreCase = true) ||
+                val isAdmin = (typeStr.equals("City", ignoreCase = true) && nbrhd.isEmpty() && city.isNotEmpty() && normalizePlaceText(city) == normalizePlaceText(name)) ||
                     typeStr.equals("Subregion", ignoreCase = true) ||
                     typeStr.equals("State", ignoreCase = true)
                 out.add(
@@ -3356,7 +3448,8 @@ class AndroidBridge(
                         lon = cLon,
                         distM = haversineMetersKt(biasLat, biasLon, cLat, cLon),
                         source = if (categoryOverride != null) "arcgis_cat" else if (localOnly) "arcgis_local" else "arcgis_col",
-                        isMajorAdmin = isAdmin
+                        isMajorAdmin = isAdmin,
+                        providerScore = cScore
                     )
                 )
             }
@@ -3366,14 +3459,24 @@ class AndroidBridge(
         }
     }
 
-    private fun fetchPhotonSearchKt(query: String, biasLat: Double, biasLon: Double): List<NativePlaceCandidate> {
+    private fun fetchPhotonSearchKt(query: String, biasLat: Double, biasLon: Double, localBbox: Boolean = true): List<NativePlaceCandidate> {
         val out = mutableListOf<NativePlaceCandidate>()
         val encQ = URLEncoder.encode(query, "UTF-8")
-        val url = String.format(
-            Locale.US,
-            "https://photon.komoot.io/api/?q=%s&lat=%.5f&lon=%.5f&lang=es&limit=15&location_bias_scale=0.8",
-            encQ, biasLat, biasLon
-        )
+        // NOTE: Photon Komoot ONLY supports default/de/en/fr (lang=es returns HTTP 400!). Always omit lang.
+        val url = if (localBbox) {
+            val d = 0.35
+            String.format(
+                Locale.US,
+                "https://photon.komoot.io/api/?q=%s&lat=%.5f&lon=%.5f&bbox=%.4f,%.4f,%.4f,%.4f&limit=15&location_bias_scale=0.8",
+                encQ, biasLat, biasLon, biasLon - d, biasLat - d, biasLon + d, biasLat + d
+            )
+        } else {
+            String.format(
+                Locale.US,
+                "https://photon.komoot.io/api/?q=%s&lat=%.5f&lon=%.5f&limit=10&location_bias_scale=0.8",
+                encQ, biasLat, biasLon
+            )
+        }
         val body = httpGetJsonText(url) ?: return out
         return try {
             val root = JSONObject(body)
@@ -3501,15 +3604,16 @@ class AndroidBridge(
 
             val normQ = normalizePlaceText(trimmed)
             val arcCategory = resolveArcGisCategoryForSpanishQuery(normQ)
+            val arcLocalQuery = enrichStreetAddressQuery(trimmed, lat, lon)
 
             val allRaw = try {
                 coroutineScope {
-                    val dArcLocal = async { fetchArcGisSearchKt(trimmed, lat, lon, localOnly = true) }
+                    val dArcLocal = async { fetchArcGisSearchKt(arcLocalQuery, lat, lon, localOnly = true) }
                     val dArcCat = async {
                         if (arcCategory != null) fetchArcGisSearchKt(trimmed, lat, lon, localOnly = true, categoryOverride = arcCategory)
                         else emptyList()
                     }
-                    val dPhoton = async { fetchPhotonSearchKt(trimmed, lat, lon) }
+                    val dPhotonLocal = async { fetchPhotonSearchKt(trimmed, lat, lon, localBbox = true) }
                     val dNomLocal = async { fetchNominatimLocalKt(trimmed, lat, lon) }
                     val dArcBroad = async {
                         if (arcCategory == null) fetchArcGisSearchKt(trimmed, lat, lon, localOnly = false)
@@ -3518,7 +3622,7 @@ class AndroidBridge(
                     val merged = mutableListOf<NativePlaceCandidate>()
                     merged.addAll(dArcCat.await())
                     merged.addAll(dArcLocal.await())
-                    merged.addAll(dPhoton.await())
+                    merged.addAll(dPhotonLocal.await())
                     merged.addAll(dNomLocal.await())
                     merged.addAll(dArcBroad.await())
                     merged
@@ -3527,43 +3631,49 @@ class AndroidBridge(
                 emptyList()
             }
 
-            // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
-            // Never collapse distinct branches of brands like Terpel, D1, Exito, Farmatodo, etc.
-            val sortedRaw = allRaw.sortedBy { it.distM }
-            val deduped = mutableListOf<NativePlaceCandidate>()
-            for (cand in sortedRaw) {
-                val normName = normalizePlaceText(cand.name)
-                val isDup = deduped.any { ex ->
-                    val d = haversineMetersKt(ex.lat, ex.lon, cand.lat, cand.lon)
-                    d < 65.0 || (d < 220.0 && normalizePlaceText(ex.name) == normName)
-                }
-                if (!isDup) deduped.add(cand)
+            // Score every candidate with Hybrid Relevance + Proximity BEFORE dedupe so best representative wins
+            val isCatQuery = arcCategory != null
+            val scoredPrelim = allRaw.map { c ->
+                val rel = computePlaceRelevanceScoreKt(c, normQ, isCatQuery)
+                val prox = computeProximityScoreKt(c.distM)
+                Triple(c, rel, prox)
             }
 
-            // Proximity-first ranking: local (<=35km) strictly closest-first, then regional (<=150km), then national.
-            // If user typed an exact distant city name (e.g. "Cali", "Pasto") and no local exact match exists, keep it visible near the top.
-            val localMatches = deduped.filter { it.distM <= 35000.0 }.sortedBy { it.distM }
-            val regionalMatches = deduped.filter { it.distM > 35000.0 && it.distM <= 150000.0 }.sortedBy { it.distM }
-            val farMatches = deduped.filter { it.distM > 150000.0 }.sortedBy { it.distM }
+            // Detect true multi-branch / chain queries (e.g. Terpel, D1, Exito, Bancolombia):
+            // >=2 local high-relevance hits sharing the same normalized name (or a category query).
+            val localHighRelNames = scoredPrelim
+                .filter { (c, rel, _) -> c.distM <= 35000.0 && rel >= 88.0 }
+                .groupingBy { (c, _, _) -> normalizePlaceText(c.name) }
+                .eachCount()
+            val hasMultiBranchChain = localHighRelNames.values.any { it >= 2 }
+            val proximityHeavy = isCatQuery || hasMultiBranchChain
+            val relWeight = if (proximityHeavy) 0.32 else 0.62
+            val proxWeight = if (proximityHeavy) 0.68 else 0.38
 
-            val hasLocalExact = localMatches.any { normalizePlaceText(it.name) == normQ }
-            val distantExactCity = if (!hasLocalExact && arcCategory == null) {
-                (regionalMatches + farMatches).firstOrNull { it.isMajorAdmin && normalizePlaceText(it.name) == normQ }
+            val rankedAll = scoredPrelim
+                .map { (c, rel, prox) -> c to (rel * relWeight + prox * proxWeight) }
+                .sortedWith(compareByDescending<Pair<NativePlaceCandidate, Double>> { it.second }.thenBy { it.first.distM })
+
+            // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
+            // Never collapse distinct branches of brands like Terpel, D1, Exito, Farmatodo, etc.
+            val hasLocalStrong = scoredPrelim.any { (c, rel, _) -> c.distM <= 35000.0 && (normalizePlaceText(c.name) == normQ || rel >= 100.0) }
+            val pinnedCity = if (!hasLocalStrong && !isCatQuery) {
+                rankedAll.firstOrNull { (c, _) -> c.isMajorAdmin && normalizePlaceText(c.name) == normQ }?.first
             } else null
 
             val finalOrdered = mutableListOf<NativePlaceCandidate>()
-            if (distantExactCity != null) finalOrdered.add(distantExactCity)
-            for (c in localMatches) {
-                if (finalOrdered.size >= 14) break
-                if (c !== distantExactCity) finalOrdered.add(c)
-            }
-            for (c in regionalMatches) {
-                if (finalOrdered.size >= 14) break
-                if (c !== distantExactCity) finalOrdered.add(c)
-            }
-            for (c in farMatches) {
-                if (finalOrdered.size >= 14) break
-                if (c !== distantExactCity) finalOrdered.add(c)
+            if (pinnedCity != null) finalOrdered.add(pinnedCity)
+            for ((cand, _) in rankedAll) {
+                if (cand === pinnedCity) continue
+                val normName = normalizePlaceText(cand.name)
+                val isDup = finalOrdered.any { ex ->
+                    val d = haversineMetersKt(ex.lat, ex.lon, cand.lat, cand.lon)
+                    d < 65.0 || (d < 220.0 && normalizePlaceText(ex.name) == normName)
+                }
+                if (!isDup) {
+                    finalOrdered.add(cand)
+                    if (finalOrdered.size >= 14) break
+                }
             }
 
             val arr = JSONArray()
@@ -3576,6 +3686,8 @@ class AndroidBridge(
                     put("lon", c.lon)
                     put("distM", c.distM)
                     put("source", c.source)
+                    put("isMajorAdmin", c.isMajorAdmin)
+                    put("providerScore", c.providerScore)
                 })
             }
 

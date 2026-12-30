@@ -19108,7 +19108,7 @@
           if (statusEl) statusEl.textContent = 'Dictado cancelado';
           return;
         }
-        if (!fromPicker) openMapDestPicker();
+        if (!fromPicker) openMapDestPicker(null, { noFocus: true });
         _nativeVoiceListening = true;
         setVoiceUiListening(true, 'Escuchando...');
         if (statusEl) statusEl.textContent = 'Iniciando micrófono...';
@@ -19146,7 +19146,7 @@
           try { joyVoiceRec.abort(); } catch (e) { }
           joyVoiceRec = null;
         }
-        if (!fromPicker) openMapDestPicker();
+        if (!fromPicker) openMapDestPicker(null, { noFocus: true });
         setVoiceUiListening(true, 'Escuchando...');
         if (statusEl) statusEl.textContent = 'Di el destino ahora...';
 
@@ -21478,7 +21478,7 @@
       return !ov || ov.classList.contains('is-hidden');
     }
 
-    function openMapDestPicker(e) {
+    function openMapDestPicker(e, opts) {
       if (e) e.stopPropagation();
       if (state.tab !== 'map') switchTab('map');
       setMapPinPickMode(false);
@@ -21494,7 +21494,9 @@
         if (statusEl) statusEl.textContent = '';
         renderPickerDefaultView();
       }
-      setTimeout(() => { if (inp) inp.focus(); }, 60);
+      if (!opts || !opts.noFocus) {
+        setTimeout(() => { if (inp) inp.focus(); }, 60);
+      }
     }
 
     function closeMapDestPicker() {
@@ -21722,6 +21724,80 @@
       });
     }
 
+    function enrichStreetAddressQueryJs(trimmed, biasLat, biasLon) {
+      const norm = normalizeSearchPlaceText(trimmed);
+      if (!/^(?:calle|cll|cl|carrera|cra|cr|kr|avenida|av|transversal|tv|diagonal|dg|manzana|mz)\b/.test(norm) || trimmed.indexOf(',') !== -1) {
+        return trimmed;
+      }
+      const city = (typeof findNearestColombiaCity === 'function') ? findNearestColombiaCity(biasLat, biasLon) : '';
+      if (!city) return trimmed;
+      const normCity = normalizeSearchPlaceText(city);
+      return norm.indexOf(normCity) !== -1 ? trimmed : (trimmed + ', ' + city);
+    }
+
+    function computePlaceRelevanceScoreJs(item, normQ, isCatQuery) {
+      if (isCatQuery) {
+        return item.source === 'arcgis_cat' ? 95 : 92;
+      }
+      const normName = normalizeSearchPlaceText(item.name);
+      const normSub = normalizeSearchPlaceText(item.subtitle);
+      const fullHay = (normName + ' ' + normSub).trim();
+      const qTokens = normQ.split(' ').filter(Boolean);
+      const nameTokens = normName.split(' ').filter(Boolean);
+      const fullTokens = fullHay.split(' ').filter(Boolean);
+
+      let rel = 40;
+      if (normName === normQ) {
+        rel = 100;
+      } else if (normName.indexOf(normQ + ' ') === 0 || normName.indexOf(' ' + normQ) === (normName.length - normQ.length - 1) || normName.indexOf(' ' + normQ + ' ') !== -1) {
+        rel = 94;
+      } else if (normName.indexOf(normQ) === 0) {
+        rel = 91;
+      } else if (qTokens.length > 0 && qTokens.every(function (t) { return nameTokens.indexOf(t) !== -1 || normName.indexOf(t) !== -1; })) {
+        rel = 88;
+      } else if (normName.indexOf(normQ) !== -1) {
+        rel = 85;
+      } else if (qTokens.length > 0 && qTokens.every(function (t) { return fullTokens.indexOf(t) !== -1 || fullHay.indexOf(t) !== -1; })) {
+        rel = 80;
+      } else if (qTokens.length > 0) {
+        let matched = 0;
+        for (let i = 0; i < qTokens.length; i++) {
+          if (fullTokens.indexOf(qTokens[i]) !== -1 || fullHay.indexOf(qTokens[i]) !== -1) matched++;
+        }
+        rel = matched > 0 ? (48 + (26 * matched / qTokens.length)) : 32;
+      }
+
+      if (item.isLocalSaved) rel += 6;
+
+      // Demote auxiliary parking sub-nodes like "Parqueadero Exito" when user searched "Exito"
+      const catLow = String(item.category || '').toLowerCase();
+      const wantsParking = normQ.indexOf('parque') !== -1 || normQ.indexOf('parking') !== -1 || normQ.indexOf('estacion') !== -1;
+      if (!wantsParking && (catLow === 'parking' || normName.indexOf('parqueadero ') === 0)) {
+        rel -= 14;
+      }
+
+      // Boost major landmarks (malls, hospitals, airports, terminals, universities) above minor offices/sub-nodes
+      if (catLow === 'mall' || catLow === 'shopping center' || catLow === 'shopping_center' || catLow === 'airport' || catLow === 'hospital' || catLow === 'bus_station' || catLow === 'university' || catLow === 'commercial') {
+        rel += 9;
+      }
+
+      // Promote exact major city/municipality match (e.g. searching "Cali" or "Pasto", excluding tiny rural Locality)
+      const isCityLike = !!item.isMajorAdmin || catLow === 'city' || catLow === 'subregion' || catLow === 'state';
+      if (isCityLike && normName === normQ) {
+        rel += 24;
+      }
+
+      if (typeof item.providerScore === 'number' && item.providerScore > 0 && item.providerScore < 80) {
+        rel -= (80 - item.providerScore) * 0.25;
+      }
+      return Math.max(0, Math.min(128, rel));
+    }
+
+    function computeProximityScoreJs(distM) {
+      const distKm = Math.max(0, distM / 1000);
+      return 100 / (1 + Math.log(1 + distKm * 0.85) * 0.65);
+    }
+
     function mergeAndRankNearbyPlaces(query, localMatches, remoteMatches, biasLat, biasLon) {
       const normQ = normalizeSearchPlaceText(query);
       const isCatQuery = !!resolveArcGisCategoryForSpanishQueryJs(normQ);
@@ -21729,50 +21805,67 @@
         if (!item || typeof item.lat !== 'number' || typeof item.lon !== 'number' || !isFinite(item.lat) || !isFinite(item.lon)) return null;
         if (item.lat === 0 && item.lon === 0) return null;
         const d = haversineMeters(biasLat, biasLon, item.lat, item.lon);
-        return Object.assign({}, item, { distM: d });
+        const rel = computePlaceRelevanceScoreJs(item, normQ, isCatQuery);
+        const prox = computeProximityScoreJs(d);
+        return Object.assign({}, item, { distM: d, _rel: rel, _prox: prox });
       }).filter(Boolean);
 
-      // Sort strictly closest-first BEFORE dedupe so nearest representative always survives
-      combined.sort(function (a, b) { return a.distM - b.distM; });
-
-      // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
-      // Never collapse distinct branches (e.g. Terpel / D1 / Exito) that are far apart!
-      const deduped = [];
-      for (let i = 0; i < combined.length; i++) {
-        const item = combined[i];
-        const normNm = normalizeSearchPlaceText(item.name);
-        const dup = deduped.some(function (existing) {
-          const d = haversineMeters(existing.lat, existing.lon, item.lat, item.lon);
-          if (d < 65) return true;
-          return d < 220 && normalizeSearchPlaceText(existing.name) === normNm;
-        });
-        if (!dup) deduped.push(item);
+      // Detect true multi-branch/chain queries (>=2 local high-relevance hits sharing same name, e.g. Terpel/D1/Exito) or categories:
+      // proximity dominates; for distinct named landmarks (e.g. Campanario, Terraplaza, Hospital), relevance+proximity dominates.
+      const localNameCounts = {};
+      let hasMultiBranchChain = false;
+      for (let k = 0; k < combined.length; k++) {
+        if (combined[k].distM <= 35000 && combined[k]._rel >= 88) {
+          const nmKey = normalizeSearchPlaceText(combined[k].name);
+          localNameCounts[nmKey] = (localNameCounts[nmKey] || 0) + 1;
+          if (localNameCounts[nmKey] >= 2) hasMultiBranchChain = true;
+        }
       }
+      const proximityHeavy = isCatQuery || hasMultiBranchChain;
+      const relW = proximityHeavy ? 0.32 : 0.62;
+      const proxW = proximityHeavy ? 0.68 : 0.38;
 
-      const localBucket = deduped.filter(function (x) { return x.distM <= 35000; });
-      const regionalBucket = deduped.filter(function (x) { return x.distM > 35000 && x.distM <= 150000; });
-      const farBucket = deduped.filter(function (x) { return x.distM > 150000; });
+      combined.forEach(function (c) {
+        c._score = (c._rel * relW) + (c._prox * proxW);
+      });
 
-      const hasLocalExact = localBucket.some(function (x) { return normalizeSearchPlaceText(x.name) === normQ; });
-      let distantExactCity = null;
-      if (!hasLocalExact && !isCatQuery) {
-        const farPool = regionalBucket.concat(farBucket);
-        for (let k = 0; k < farPool.length; k++) {
-          const cand = farPool[k];
-          const catL = String(cand.category || '').toLowerCase();
-          const isCityLike = cand.isMajorAdmin || catL === 'city' || catL === 'locality' || catL === 'subregion' || catL === 'town' || catL === 'state';
-          if (isCityLike && normalizeSearchPlaceText(cand.name) === normQ) {
-            distantExactCity = cand;
+      combined.sort(function (a, b) {
+        if (Math.abs(b._score - a._score) > 0.05) return b._score - a._score;
+        return a.distM - b.distM;
+      });
+
+      // If user typed an exact distant city name (e.g. "Cali", "Pasto") and no local exact/landmark match exists, pin it #1
+      const hasLocalStrong = combined.some(function (c) {
+        return c.distM <= 35000 && (normalizeSearchPlaceText(c.name) === normQ || c._rel >= 100);
+      });
+      let pinnedCity = null;
+      if (!hasLocalStrong && !isCatQuery) {
+        for (let m = 0; m < combined.length; m++) {
+          const cand = combined[m];
+          if (cand.isMajorAdmin && normalizeSearchPlaceText(cand.name) === normQ) {
+            pinnedCity = cand;
             break;
           }
         }
       }
 
+      // Deduplicate ONLY physical same-location hits (<65m or <220m with same normalized name).
+      // Never collapse distinct branches (e.g. Terpel / D1 / Exito) that are far apart!
       const out = [];
-      if (distantExactCity) out.push(distantExactCity);
-      const allBuckets = localBucket.concat(regionalBucket).concat(farBucket);
-      for (let j = 0; j < allBuckets.length && out.length < 14; j++) {
-        if (allBuckets[j] !== distantExactCity) out.push(allBuckets[j]);
+      if (pinnedCity) out.push(pinnedCity);
+      for (let i = 0; i < combined.length; i++) {
+        const item = combined[i];
+        if (item === pinnedCity) continue;
+        const normNm = normalizeSearchPlaceText(item.name);
+        const dup = out.some(function (existing) {
+          const d = haversineMeters(existing.lat, existing.lon, item.lat, item.lon);
+          if (d < 65) return true;
+          return d < 220 && normalizeSearchPlaceText(existing.name) === normNm;
+        });
+        if (!dup) {
+          out.push(item);
+          if (out.length >= 14) break;
+        }
       }
       return out;
     }
@@ -21808,8 +21901,11 @@
       try {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) { } }, 5000) : null;
+        // NOTE: Photon Komoot rejects lang=es with HTTP 400; omit lang and constrain local bbox
+        const d = 0.35;
+        const bbox = (biasLon - d).toFixed(4) + ',' + (biasLat - d).toFixed(4) + ',' + (biasLon + d).toFixed(4) + ',' + (biasLat + d).toFixed(4);
         const pUrl = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(trimmed) +
-          '&lat=' + biasLat.toFixed(5) + '&lon=' + biasLon.toFixed(5) + '&lang=es&limit=15&location_bias_scale=0.8';
+          '&lat=' + biasLat.toFixed(5) + '&lon=' + biasLon.toFixed(5) + '&bbox=' + bbox + '&limit=15&location_bias_scale=0.8';
         const resp = await fetch(pUrl, ctrl ? { signal: ctrl.signal } : undefined);
         if (timer) clearTimeout(timer);
         if (!resp.ok) return [];
@@ -21866,19 +21962,28 @@
         const data = await resp.json();
         const cands = data && Array.isArray(data.candidates) ? data.candidates : [];
         return cands.map(c => {
+          const cScore = typeof c.score === 'number' ? c.score : 100;
+          if (!categoryOverride && cScore < 65) return null;
           const loc = c.location || {};
           const at = c.attributes || {};
           const t = String(at.Type || '');
           const tLow = t.toLowerCase();
+          const placeNm = at.PlaceName || at.ShortLabel || c.address || 'Dirección';
+          const cityStr = String(at.City || '').trim();
+          const nbrhdStr = String(at.Nbrhd || '').trim();
+          const isTrueCity = (tLow === 'city' && !nbrhdStr && cityStr && normalizeSearchPlaceText(cityStr) === normalizeSearchPlaceText(placeNm)) ||
+            tLow === 'subregion' || tLow === 'state';
           return {
-            name: at.PlaceName || at.ShortLabel || c.address || 'Dirección',
+            name: placeNm,
             subtitle: at.Place_addr || [at.StAddr, at.Nbrhd, at.City, at.Region].filter(Boolean).join(', '),
             category: t,
-            isMajorAdmin: tLow === 'city' || tLow === 'locality' || tLow === 'subregion' || tLow === 'state',
+            isMajorAdmin: isTrueCity,
+            providerScore: cScore,
+            source: categoryOverride ? 'arcgis_cat' : (localOnly ? 'arcgis_local' : 'arcgis_col'),
             lat: loc.y,
             lon: loc.x
           };
-        }).filter(x => typeof x.lat === 'number' && typeof x.lon === 'number' && isFinite(x.lat) && isFinite(x.lon));
+        }).filter(x => x && typeof x.lat === 'number' && typeof x.lon === 'number' && isFinite(x.lat) && isFinite(x.lon));
       } catch (e) {
         return [];
       }
@@ -21939,8 +22044,9 @@
       // 2. Direct browser parallel multi-engine fallback (Desktop preview or native timeout)
       const normQ = normalizeSearchPlaceText(trimmed);
       const catOverride = resolveArcGisCategoryForSpanishQueryJs(normQ);
+      const arcLocalQ = enrichStreetAddressQueryJs(trimmed, biasLat, biasLon);
       const jobs = [
-        fetchArcGisCandidates(trimmed, biasLat, biasLon, true, null),
+        fetchArcGisCandidates(arcLocalQ, biasLat, biasLon, true, null),
         fetchPhotonCandidates(trimmed, biasLat, biasLon),
         fetchNominatimCandidates(trimmed, biasLat, biasLon)
       ];

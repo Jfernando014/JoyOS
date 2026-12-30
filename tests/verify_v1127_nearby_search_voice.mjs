@@ -24,6 +24,14 @@ assert.ok(bridgeKt.includes('fun searchMapPlacesAsync(reqId: Int, query: String,
   'AndroidBridge must expose searchMapPlacesAsync');
 assert.ok(bridgeKt.includes('geocode.arcgis.com') && bridgeKt.includes('photon.komoot.io') && bridgeKt.includes('nominatim.openstreetmap.org'),
   'Native place search must combine ArcGIS, Photon, and Nominatim');
+assert.ok(!bridgeKt.includes('photon.komoot.io/api/?q=%s&lat=%.5f&lon=%.5f&lang=es') && !html.includes('photon.komoot.io/api/?q=\' + encodeURIComponent(trimmed) +\n          \'&lat=\' + biasLat.toFixed(5) + \'&lon=\' + biasLon.toFixed(5) + \'&lang=es'),
+  'Photon URLs must NOT send unsupported lang=es (causes HTTP 400)');
+assert.ok(bridgeKt.includes('bbox=%.4f') && html.includes('&bbox='),
+  'Photon queries must use local GPS bbox to eliminate distant international noise');
+assert.ok(bridgeKt.includes('computePlaceRelevanceScoreKt') && bridgeKt.includes('computeProximityScoreKt') && bridgeKt.includes('enrichStreetAddressQuery'),
+  'Native place search must combine relevance+proximity hybrid scoring and city-context enrichment for Colombian street addresses');
+assert.ok(mainKt.includes('lastVoicePartialText') && html.includes('openMapDestPicker(null, { noFocus: true })'),
+  'Voice recognition must rescue partial transcripts in noisy cabins and avoid popping up keyboard over voice');
 assert.ok(bridgeKt.includes('resolveArcGisCategoryForSpanishQuery') && bridgeKt.includes('"Gas Station"') && bridgeKt.includes('"Pharmacy"'),
   'Native place search must map Spanish categories (gasolina, farmacia, etc.) to nearby ArcGIS POI categories');
 assert.ok(bridgeKt.includes('d < 65.0 || (d < 220.0 && normalizePlaceText(ex.name) == normName)'),
@@ -205,15 +213,28 @@ assert.equal(rankedTerpel[1].subtitle, 'Popayán Norte', 'Second closest branch 
 assert.equal(rankedTerpel[2].subtitle, 'Cali', 'Regional branch must follow local branches');
 assert.equal(rankedTerpel[3].subtitle, 'Bogotá', 'Farthest branch must be last');
 
-// Test B: Exact distant city promotion ("Cali") still works cleanly
+// Test B: Exact distant city promotion ("Cali") beats local neighborhood "Santiago de Cali"
 const rankedCali = vm.runInContext(`
   mergeAndRankNearbyPlaces('Cali', [], [
-    { name: 'Restaurante Cali', subtitle: 'Popayán', category: 'Food', lat: 2.4450, lon: -76.6040 },
+    { name: 'Santiago de Cali', subtitle: 'Popayán, Cauca', category: 'Neighborhood', lat: 2.4550, lon: -76.6040 },
     { name: 'Cali', subtitle: 'Valle del Cauca', category: 'City', isMajorAdmin: true, lat: 3.4516, lon: -76.5320 }
   ], 2.4419, -76.6063)
 `, sandbox);
-assert.equal(rankedCali[0].name, 'Cali', 'Exact major city match must be promoted to #1 when no local exact match exists');
-assert.equal(rankedCali[1].name, 'Restaurante Cali', 'Nearby partial match must remain right below');
+assert.equal(rankedCali[0].name, 'Cali', 'Exact major city match must be ranked #1 above local neighborhood');
+assert.equal(rankedCali[1].name, 'Santiago de Cali', 'Local partial match must follow right below');
+
+// Test B2: Hybrid relevance demotes auxiliary "Parqueadero Exito" below real "Éxito" even when slightly closer
+const rankedExito = vm.runInContext(`
+  mergeAndRankNearbyPlaces('Exito', [], [
+    { name: 'Parqueadero Exito', subtitle: 'Popayán', category: 'parking', lat: 2.4450, lon: -76.6050 },
+    { name: 'Éxito', subtitle: 'Carrera 5, El Centro', category: 'department_store', lat: 2.4465, lon: -76.6045 }
+  ], 2.4419, -76.6063)
+`, sandbox);
+assert.equal(rankedExito[0].name, 'Éxito', 'Main destination Éxito must outrank its closer auxiliary parking node');
+
+// Test B3: Street address enrichment appends nearest Colombian city when omitted
+assert.equal(vm.runInContext("enrichStreetAddressQueryJs('Calle 5 # 4-20', 2.4419, -76.6063)", sandbox), 'Calle 5 # 4-20, Popayán',
+  'Bare Colombian street address near Popayán must be enriched with city context');
 
 // Test C: Native Kotlin bridge search returns results strictly sorted closest-first
 const nativeResults = await vm.runInContext(`

@@ -3464,6 +3464,7 @@ class MainActivity : ComponentActivity() {
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var voiceListeningActive: Boolean = false
     @Volatile private var voiceReceivedSpeech: Boolean = false
+    @Volatile private var lastVoicePartialText: String = ""
     @Volatile private var pendingVoiceAfterPermission: Boolean = false
     private val voiceHandler = Handler(Looper.getMainLooper())
     private var voiceTimeoutRunnable: Runnable? = null
@@ -3548,6 +3549,7 @@ class MainActivity : ComponentActivity() {
         speechRecognizer = null
         voiceListeningActive = false
         voiceReceivedSpeech = false
+        lastVoicePartialText = ""
     }
 
     private fun launchVoiceRecognizerActivityOnMain(): Boolean {
@@ -3659,13 +3661,28 @@ class MainActivity : ComponentActivity() {
 
                         override fun onError(error: Int) {
                             val hadSpeech = voiceReceivedSpeech
+                            val rescuedPartial = lastVoicePartialText.trim()
                             destroySpeechRecognizerOnMain()
+                            // In noisy car cabins, engine sound can prevent EndOfSpeech and fire NO_MATCH/TIMEOUT
+                            // even though partial speech already captured the destination — rescue it!
+                            if (rescuedPartial.length >= 2 && (
+                                error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                            )) {
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "result")
+                                    put("text", rescuedPartial)
+                                    put("mode", "speech_recognizer_partial_rescue")
+                                })
+                                return
+                            }
                             val shouldFallback = !hadSpeech && activityAvail && (
                                 error == SpeechRecognizer.ERROR_CLIENT ||
                                 error == SpeechRecognizer.ERROR_SERVER ||
                                 error == SpeechRecognizer.ERROR_AUDIO ||
                                 error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+                                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
+                                error == SpeechRecognizer.ERROR_NO_MATCH
                             )
                             if (shouldFallback && launchVoiceRecognizerActivityOnMain()) {
                                 return
@@ -3679,7 +3696,8 @@ class MainActivity : ComponentActivity() {
 
                         override fun onResults(results: Bundle?) {
                             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            val best = matches?.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
+                            val best = matches?.firstOrNull { !it.isNullOrBlank() }?.trim()
+                                ?: lastVoicePartialText.trim()
                             destroySpeechRecognizerOnMain()
                             if (best.isNotEmpty()) {
                                 val alts = JSONArray()
@@ -3704,6 +3722,7 @@ class MainActivity : ComponentActivity() {
                             val text = partials?.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
                             if (text.isNotEmpty()) {
                                 voiceReceivedSpeech = true
+                                lastVoicePartialText = text
                                 emitNativeVoiceEvent(JSONObject().apply {
                                     put("state", "partial")
                                     put("text", text)
@@ -3716,12 +3735,21 @@ class MainActivity : ComponentActivity() {
 
                     val watchdog = Runnable {
                         if (voiceListeningActive) {
+                            val rescued = lastVoicePartialText.trim()
                             destroySpeechRecognizerOnMain()
-                            emitNativeVoiceEvent(JSONObject().apply {
-                                put("state", "error")
-                                put("code", SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                                put("message", "Tiempo de escucha agotado — intenta de nuevo")
-                            })
+                            if (rescued.length >= 2) {
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "result")
+                                    put("text", rescued)
+                                    put("mode", "speech_recognizer_timeout_rescue")
+                                })
+                            } else {
+                                emitNativeVoiceEvent(JSONObject().apply {
+                                    put("state", "error")
+                                    put("code", SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                                    put("message", "Tiempo de escucha agotado — intenta de nuevo")
+                                })
+                            }
                         }
                     }
                     voiceTimeoutRunnable = watchdog
