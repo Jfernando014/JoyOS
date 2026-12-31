@@ -49,9 +49,12 @@ assert.ok(mainKt.includes('stopNativeVoiceRecognition(silent = true)'),
 assert.ok(mainKt.includes('window.onNativeVoiceEvent'),
   'MainActivity must dispatch native voice lifecycle events to window.onNativeVoiceEvent');
 
-// 5. Chrome 61 scroll safety on .map-dest-results & zero ES2020+ syntax
+// 5. Chrome 61 scroll safety on .map-dest-results, full-width Cockpit music progress track, & zero ES2020+ syntax
 assert.ok(html.includes('.map-dest-results {\n      display: block;') || html.includes('.map-dest-results {\r\n      display: block;'),
   '.map-dest-results must use display: block so Chrome 61 never squashes 14 nearby search results');
+const ckTrackMatch = html.match(/<div id="cockpit-pill-track"[\s\S]*?>/);
+assert.ok(ckTrackMatch && !ckTrackMatch[0].includes('max-w-md') && ckTrackMatch[0].includes('w-full'),
+  'Cockpit now-playing progress bar track (#cockpit-pill-track) must span 100% of card width without max-w-md cutoff');
 const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
 const mainJs = scriptMatches[scriptMatches.length - 1][1];
 assert.ok(!mainJs.includes('?.') && !mainJs.includes('??'), 'Main JS must stay 100% Chrome 61 ES2017 compatible');

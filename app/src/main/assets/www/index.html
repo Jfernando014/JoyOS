@@ -9352,42 +9352,46 @@
 
           </div>
 
-          <!-- Bottom Floating Now-Playing Pill Bar (Exact match to Screenshots 1 & 2!) -->
-          <div onclick="switchTab('music')"
-            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex items-center justify-between gap-4 cursor-pointer min-w-0 overflow-hidden">
-            <div class="flex items-center gap-3.5 min-w-0 flex-1 overflow-hidden">
-              <img id="cockpit-pill-cover" src="" class="w-11 h-11 rounded-xl object-cover shadow-md shrink-0" alt="" />
-              <div class="min-w-0 flex-1 overflow-hidden" style="max-width: 100%; overflow: hidden;">
-                <div id="cockpit-pill-title" class="text-sm font-bold truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
-                <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir</div>
-                <div class="w-full max-w-md h-1 bg-current/10 rounded-full overflow-hidden mt-2">
-                  <div id="cockpit-pill-bar" class="h-full bg-[var(--accent)] rounded-full" style="width: 0%;"></div>
+          <!-- Bottom Floating Now-Playing Pill Bar (Full-width symmetrical progress bar across entire card) -->
+          <div id="cockpit-now-playing-card" onclick="switchTab('music')"
+            class="ethereal-card ethereal-card-interactive rounded-2xl px-4 py-3 flex flex-col cursor-pointer min-w-0 overflow-hidden shrink-0">
+            <div class="flex items-center justify-between w-full min-w-0">
+              <div class="flex items-center min-w-0 flex-1 overflow-hidden">
+                <img id="cockpit-pill-cover" src="" style="margin-right: 14px;"
+                  class="w-11 h-11 rounded-xl object-cover shadow-md shrink-0" alt="" />
+                <div class="min-w-0 flex-1 overflow-hidden" style="max-width: 100%; overflow: hidden;">
+                  <div id="cockpit-pill-title" class="text-sm font-bold truncate" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Audio del Sistema</div>
+                  <div id="cockpit-pill-artist" class="text-xs opacity-60 truncate mt-0.5" style="display: block; width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Toca Play para reproducir</div>
                 </div>
+              </div>
+
+              <div class="flex items-center shrink-0" style="margin-left: 16px;" onclick="event.stopPropagation()">
+                <button onclick="changeSong(-1)"
+                  class="pressable w-9 h-9 rounded-full flex items-center justify-center opacity-75 hover:opacity-100">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="19 20 9 12 19 4 19 20" />
+                    <rect x="5" y="4" width="2.2" height="16" rx="1" />
+                  </svg>
+                </button>
+                <button onclick="togglePlay()" style="margin-left: 10px;"
+                  class="pressable w-11 h-11 rounded-full bg-[var(--accent)] text-slate-950 flex items-center justify-center shadow-md">
+                  <svg id="cockpit-play-svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                </button>
+                <button onclick="changeSong(1)" style="margin-left: 10px;"
+                  class="pressable w-9 h-9 rounded-full flex items-center justify-center opacity-75 hover:opacity-100">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 4 15 12 5 20 5 4" />
+                    <rect x="16.8" y="4" width="2.2" height="16" rx="1" />
+                  </svg>
+                </button>
               </div>
             </div>
 
-            <div class="flex items-center gap-3 shrink-0" onclick="event.stopPropagation()">
-              <button onclick="changeSong(-1)"
-                class="pressable w-9 h-9 rounded-full flex items-center justify-center opacity-75 hover:opacity-100">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="19 20 9 12 19 4 19 20" />
-                  <rect x="5" y="4" width="2.2" height="16" rx="1" />
-                </svg>
-              </button>
-              <button onclick="togglePlay()"
-                class="pressable w-11 h-11 rounded-full bg-[var(--accent)] text-slate-950 flex items-center justify-center shadow-md">
-                <svg id="cockpit-play-svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <rect x="6" y="4" width="4" height="16" rx="1" />
-                  <rect x="14" y="4" width="4" height="16" rx="1" />
-                </svg>
-              </button>
-              <button onclick="changeSong(1)"
-                class="pressable w-9 h-9 rounded-full flex items-center justify-center opacity-75 hover:opacity-100">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 4 15 12 5 20 5 4" />
-                  <rect x="16.8" y="4" width="2.2" height="16" rx="1" />
-                </svg>
-              </button>
+            <div id="cockpit-pill-track" class="w-full h-1 bg-current/10 rounded-full overflow-hidden" style="width: 100%; margin-top: 10px;">
+              <div id="cockpit-pill-bar" class="h-full bg-[var(--accent)] rounded-full" style="width: 0%;"></div>
             </div>
           </div>
 
