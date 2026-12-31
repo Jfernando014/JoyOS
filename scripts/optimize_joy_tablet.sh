@@ -2,7 +2,7 @@
 set -e
 
 echo "====================================================================="
-echo "   JoyOS v1.1.26 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO"
+echo "   JoyOS v1.1.27 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO"
 echo "   Chevrolet Joy 1.4L 8V · Unidad AC8227L (Android 8.1 · 1024x600)"
 echo "====================================================================="
 echo ""
@@ -16,7 +16,7 @@ fi
 echo "  -> Tablet conectada correctamente."
 echo ""
 
-echo "[2/6] Verificando instalación de JoyOSLauncher.apk (v1.1.26)..."
+echo "[2/6] Verificando instalación de JoyOSLauncher.apk (v1.1.27)..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -f "$SCRIPT_DIR/../JoyOSLauncher.apk" ]; then
     echo "  -> Instalando JoyOSLauncher.apk desde la raíz del proyecto..."
@@ -52,6 +52,7 @@ adb shell pm grant "$JOY_PKG" android.permission.READ_MEDIA_AUDIO 2>/dev/null ||
 adb shell pm grant "$JOY_PKG" android.permission.READ_PHONE_STATE 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.CALL_PHONE 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.ANSWER_PHONE_CALLS 2>/dev/null || true
+adb shell pm grant "$JOY_PKG" android.permission.RECORD_AUDIO 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
 adb shell pm grant "$JOY_PKG" android.permission.BLUETOOTH_SCAN 2>/dev/null || true
 adb shell appops set "$JOY_PKG" WRITE_SETTINGS allow 2>/dev/null || true
@@ -101,6 +102,6 @@ echo "  -> Servicios OEM de fábrica verificados y protegidos (BT, Radio FM HCN,
 echo ""
 
 echo "====================================================================="
-echo "   OPTIMIZACIÓN SEGURA COMPLETADA - Iniciando JoyOS v1.1.26..."
+echo "   OPTIMIZACIÓN SEGURA COMPLETADA - Iniciando JoyOS v1.1.27..."
 echo "====================================================================="
 adb shell am start -n "$JOY_PKG/com.joyos.launcher.MainActivity" 2>/dev/null || true

@@ -77,7 +77,7 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 
 ---
 
-## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.26`)
+## 3. Historial de Releases Publicadas (`v1.1.0` → `v1.1.27`)
 
 | Versión | `versionCode` | Commit `main` / `dev` | Resumen de Cambios Clave |
 |---|---|---|---|
@@ -107,7 +107,8 @@ Datos extraídos directamente con el Inspector REA de JoyOS sobre la radio insta
 | `v1.1.23` | `36` | `9491d96` | Eliminación del mini-HUD flotante duplicado de volumen (`#joy-hw-hud`) conservando la sincronización silenciosa de teclas físicas/timón (`onHardwareKeyEvent`) |
 | `v1.1.24` | `37` | `10c7089` | **Mapa GPU Turbo AC8227L**: pre-tintado nativo Kotlin con `ColorMatrix` (`RGB_565` + JPEG 86) en `serveCachedMapTile`, eliminación de CSS `filter`/`backdrop-filter` sobre `#view-map`, cuadrícula offline bajo demanda, `zoomSnap: 1` y anti-jitter GPS |
 | `v1.1.25` | `38` | `65d5040` | Modal **Chequeo OBD-II** sin etiqueta "Pre-Viaje", corregido el apeñuzcamiento/solapamiento en Chrome 61 (`1024×600`) con flujo de bloque `.obd-ck-body`, `grid-gap` y montaje en `#tablet-viewport` + reconstrucción de **Destino y Ruta · IR A** con últimos trayectos y respaldo solo `Casa` (sin Waze/Maps) |
-| `v1.1.26` | `39` | Release | Atajo fijo **`🏠 Casa`** en el encabezado de *Destino y Ruta* cuando hay recientes + botones para quitar un reciente individual (`✕`) o limpiar la lista completa desde el buscador del Mapa |
+| `v1.1.26` | `39` | `9c9e535` | Atajo fijo **`🏠 Casa`** en el encabezado de *Destino y Ruta* cuando hay recientes + botones para quitar un reciente individual (`✕`) o limpiar la lista completa desde el buscador del Mapa |
+| `v1.1.27` | `40` | Release | Motor nativo multi-fuente de búsqueda cercana (`searchMapPlacesAsync`: ArcGIS local/categorías + Photon bbox + Nominatim local + ArcGIS Colombia) con ranking híbrido adaptativo proximidad/coincidencia, enriquecimiento de ciudad en direcciones colombianas y 6 chips rápidos + reconocimiento de voz nativo Android (`SpeechRecognizer` + `RecognizerIntent` + rescate de parciales en cabina ruidosa + `RECORD_AUDIO`) + barra de progreso musical de Cockpit al 100% de la card |
 
 ---
 
@@ -119,4 +120,4 @@ Ejecutar desde la raíz (`D:\J Fernando\Yo\Proyectos\JoyOS`):
 node tests/run_all.mjs
 ```
 
-Cubre 26 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.26`.
+Cubre 27 suites canónicas: compatibilidad CSS/JS Chrome 61, espejo byte-a-byte HTML↔assets, integridad de puentes `@JavascriptInterface` y callbacks Kotlin→JS, carátulas/conectividad/llamadas HFP, y regresión completa desde `v1.1.4` hasta `v1.1.27`.

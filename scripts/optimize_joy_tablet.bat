@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableDelayedExpansion
-title Optimizador Seguro AC8227L - JoyOS v1.1.26 Chevrolet Joy
+title Optimizador Seguro AC8227L - JoyOS v1.1.27 Chevrolet Joy
 cls
 echo =====================================================================
-echo    JoyOS v1.1.26 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO
+echo    JoyOS v1.1.27 - OPTIMIZADOR SEGURO DE HARDWARE, PERMISOS Y AUDIO
 echo    Chevrolet Joy 1.4L 8V · Unidad AC8227L (Android 8.1 · 1024x600)
 echo =====================================================================
 echo.
@@ -62,7 +62,7 @@ del "%~dp0adb_check.tmp" >nul 2>&1
 echo   -> Tablet conectada y autorizada correctamente.
 echo.
 
-echo [2/6] Instalando / Actualizando JoyOSLauncher.apk (v1.1.26)...
+echo [2/6] Instalando / Actualizando JoyOSLauncher.apk (v1.1.27)...
 if exist "%~dp0..\JoyOSLauncher.apk" (
     echo   -> Instalando JoyOSLauncher.apk desde la raiz del proyecto...
     "%ADB_CMD%" install -r -g "%~dp0..\JoyOSLauncher.apk"
@@ -99,6 +99,7 @@ if %errorlevel% equ 0 set "JOY_PKG=com.joyos.launcher.debug"
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.READ_PHONE_STATE >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.CALL_PHONE >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.ANSWER_PHONE_CALLS >nul 2>&1
+"%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.RECORD_AUDIO >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.BLUETOOTH_CONNECT >nul 2>&1
 "%ADB_CMD%" shell pm grant !JOY_PKG! android.permission.BLUETOOTH_SCAN >nul 2>&1
 "%ADB_CMD%" shell appops set !JOY_PKG! WRITE_SETTINGS allow >nul 2>&1
@@ -154,7 +155,7 @@ echo   -> Servicios OEM de fabrica verificados y protegidos (BT, Radio FM HCN, C
 echo.
 
 echo =====================================================================
-echo    OPTIMIZACION SEGURA COMPLETADA - Iniciando JoyOS v1.1.26...
+echo    OPTIMIZACION SEGURA COMPLETADA - Iniciando JoyOS v1.1.27...
 echo =====================================================================
 "%ADB_CMD%" shell am start -n !JOY_PKG!/com.joyos.launcher.MainActivity >nul 2>&1
 echo.
