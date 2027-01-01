@@ -7040,6 +7040,98 @@
       flex-shrink: 0;
     }
 
+    /* Weather Top-Bar Rain Pill & Screensaver Live Weather Strip (Chrome 61 safe) */
+    .top-weather-rain {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      padding: 1px 6px;
+      border-radius: 999px;
+      margin-left: 5px;
+      line-height: 1.3;
+    }
+
+    .top-weather-rain.hidden {
+      display: none !important;
+    }
+
+    .ss-weather-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 5px 14px;
+      margin-top: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(248, 250, 252, 0.90);
+      font-size: 13px;
+      font-weight: 500;
+      max-width: 92%;
+    }
+
+    .ss-weather-pill svg {
+      width: 17px;
+      height: 17px;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Joy 1.4L Maintenance Plan Chrome 61 Block Scroll Containers */
+    .r5-maint-scroll {
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 4px;
+      margin: 8px 0;
+      box-sizing: border-box;
+    }
+
+    .r5-maint-row {
+      display: block;
+      margin-bottom: 9px;
+    }
+
+    .r5-maint-row:last-child {
+      margin-bottom: 2px;
+    }
+
+    .r5-edit-scroll {
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding-right: 4px;
+      margin: 6px 0;
+      box-sizing: border-box;
+    }
+
+    .r5-edit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .r5-maint-reset-btn {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(var(--arc), 0.14);
+      border: 1px solid rgba(var(--arc), 0.30);
+      cursor: pointer;
+    }
+
     .map-dest-row:hover {
       border-color: var(--accent);
       background: rgba(var(--arc), 0.11);
@@ -8424,8 +8516,8 @@
             <path d="M4 16H40V6H80V16H116L110 28H80V38H40V28H10L4 16Z" />
           </svg>
 
-          <div class="weather cursor-pointer pressable" onclick="handleWeatherDiagnosticTap()"
-            title="Clima en tiempo real · Toca para actualizar (5 toques: Modo Diagnóstico)">
+          <div id="top-weather-pill" class="weather cursor-pointer pressable" onclick="handleWeatherDiagnosticTap()"
+            title="Clima en tiempo real · Toca para ver detalle y actualizar (5 toques: Modo Diagnóstico)">
             <svg id="top-weather-icon" class="ic" viewBox="0 0 24 24">
               <path d="M12 2v2" />
               <path d="m4.93 4.93 1.41 1.41" />
@@ -8435,6 +8527,7 @@
               <path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" />
             </svg>
             <span id="top-weather-temp" class="tabular-nums">22 °C</span>
+            <span id="top-weather-rain" class="hidden top-weather-rain tabular-nums"></span>
           </div>
 
           <!-- Quick Profile Pill in Top Bar -->
@@ -11093,20 +11186,20 @@
                   </button>
                 </div>
 
-                <!-- Col 2 (4 Cols): Vigencias Legales (SOAT, Técnico-Mecánica, Aceite) -->
-                <div class="col-span-4 bt-soft-card p-4 flex flex-col justify-between">
-                  <div class="flex items-center justify-between">
+                <!-- Col 2 (4 Cols): Vigencias Legales + Plan Completo Mantenimiento Joy 1.4L -->
+                <div class="col-span-4 bt-soft-card p-4 flex flex-col justify-between min-h-0 overflow-hidden">
+                  <div class="flex items-center justify-between shrink-0">
                     <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--mute)]">Vigencias &amp;
                       Mantenimiento</span>
                     <span id="r5-sub-expiry-badge" class="text-[11px] font-semibold text-emerald-500">Al día</span>
                   </div>
 
-                  <div class="flex flex-col gap-3 my-auto">
+                  <div class="r5-maint-scroll">
                     <!-- SOAT -->
-                    <div>
+                    <div class="r5-maint-row">
                       <div class="flex items-center justify-between mb-1">
                         <span class="font-semibold">SOAT</span>
-                        <span id="r5-sub-soat-days" class="font-sora font-semibold text-[var(--accent)]">-- días
+                        <span id="r5-sub-soat-days" class="font-sora font-semibold text-[var(--accent)] tabular-nums">-- días
                           restantes</span>
                       </div>
                       <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
@@ -11116,10 +11209,10 @@
                     </div>
 
                     <!-- Técnico-Mecánica -->
-                    <div>
+                    <div class="r5-maint-row">
                       <div class="flex items-center justify-between mb-1">
                         <span class="font-semibold">Técnico-Mecánica</span>
-                        <span id="r5-sub-rtm-days" class="font-sora font-semibold text-[var(--accent)]">-- días
+                        <span id="r5-sub-rtm-days" class="font-sora font-semibold text-[var(--accent)] tabular-nums">-- días
                           restantes</span>
                       </div>
                       <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
@@ -11129,11 +11222,11 @@
                       </div>
                     </div>
 
-                    <!-- Cambio de Aceite -->
-                    <div>
+                    <!-- Cambio de Aceite 5W-30 -->
+                    <div class="r5-maint-row">
                       <div class="flex items-center justify-between mb-1">
-                        <span class="font-semibold">Cambio de Aceite 5W-30</span>
-                        <span id="r5-sub-oil-km" class="font-sora font-semibold text-[var(--accent)]">-- km</span>
+                        <span class="font-semibold">Aceite 5W-30</span>
+                        <span id="r5-sub-oil-km" class="font-sora font-semibold text-[var(--accent)] tabular-nums">-- km</span>
                       </div>
                       <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
                         <div id="r5-sub-oil-bar"
@@ -11141,11 +11234,63 @@
                         </div>
                       </div>
                     </div>
+
+                    <!-- Correa de distribución (Crítica 1.4L 8V) -->
+                    <div class="r5-maint-row">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="font-semibold">Correa distribución</span>
+                        <span id="r5-sub-belt-km" class="font-sora font-semibold text-[var(--mute)] tabular-nums">Sin configurar</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
+                        <div id="r5-sub-belt-bar"
+                          class="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style="width: 0%;">
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Pastillas de freno -->
+                    <div class="r5-maint-row">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="font-semibold">Pastillas de freno</span>
+                        <span id="r5-sub-brakes-km" class="font-sora font-semibold text-[var(--mute)] tabular-nums">Sin configurar</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
+                        <div id="r5-sub-brakes-bar"
+                          class="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style="width: 0%;">
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Filtro de aire / bujías -->
+                    <div class="r5-maint-row">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="font-semibold">Filtro aire / bujías</span>
+                        <span id="r5-sub-filter-km" class="font-sora font-semibold text-[var(--mute)] tabular-nums">Sin configurar</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
+                        <div id="r5-sub-filter-bar"
+                          class="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style="width: 0%;">
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Rotación de llantas -->
+                    <div class="r5-maint-row">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="font-semibold">Rotación llantas</span>
+                        <span id="r5-sub-tires-km" class="font-sora font-semibold text-[var(--mute)] tabular-nums">Sin configurar</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-current/[0.08] overflow-hidden">
+                        <div id="r5-sub-tires-bar"
+                          class="h-full rounded-full bg-[var(--accent)] transition-all duration-300" style="width: 0%;">
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <button onclick="openR5RegistrationApp()"
-                    class="pressable w-full py-2 rounded-xl bg-current/[0.06] hover:bg-current/[0.12] font-semibold text-[11px]">
-                    Actualizar vigencias y kilometraje ↗
+                    class="pressable w-full py-2 rounded-xl bg-current/[0.06] hover:bg-current/[0.12] font-semibold text-[11px] shrink-0">
+                    Editar vigencias y plan Joy 1.4L ↗
                   </button>
                 </div>
 
@@ -11327,133 +11472,194 @@
                   </div>
                 </div>
 
-                <!-- Right 7 Cols: Extracted / Editable Legal & Maintenance Data with Expiry Date Pickers + Step Controls -->
-                <div class="col-span-7 bt-soft-card p-3.5 flex flex-col justify-between gap-2">
-                  <div class="flex items-center justify-between gap-2">
+                <!-- Right 7 Cols: Extracted / Editable Legal & Joy 1.4L Maintenance Plan with Auto Trip Deduction -->
+                <div class="col-span-7 bt-soft-card p-3.5 flex flex-col justify-between min-h-0 overflow-hidden">
+                  <div class="flex items-center justify-between shrink-0" style="margin-bottom: 4px;">
                     <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--mute)]">Vigencias
-                      Legales y Mantenimiento</span>
-                    <span id="r5-sync-status-badge" class="text-[11px] font-semibold text-emerald-400">Persistencia
-                      local activa ✓</span>
+                      y Plan Joy 1.4L</span>
+                    <span id="r5-sync-status-badge" class="text-[11px] font-semibold text-emerald-400">Descuento auto por Trip ✓</span>
                   </div>
 
-                  <div class="grid grid-cols-2 gap-2.5 my-auto">
-                    <!-- SOAT with Expiry Date Picker + Circular ^ and v buttons -->
-                    <div class="bt-soft-item p-3 flex flex-col justify-between gap-1.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="min-w-0 flex-1">
-                          <label
-                            class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Días
-                            restantes SOAT</label>
-                          <input id="r5-input-soat" type="number" min="0" max="366" value="0"
-                            oninput="syncR5FieldInput(this, 'soat')"
-                            class="w-full mt-0.5 bg-transparent font-sora font-bold text-base text-[var(--accent)] outline-none" />
+                  <div class="r5-edit-scroll">
+                    <div class="r5-edit-grid">
+                      <!-- SOAT with Expiry Date Picker + Circular ^ and v buttons -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 6px;">
+                          <div class="min-w-0 flex-1" style="margin-right: 6px;">
+                            <label
+                              class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Días
+                              restantes SOAT</label>
+                            <input id="r5-input-soat" type="number" min="0" max="366" value="0"
+                              oninput="syncR5FieldInput(this, 'soat')"
+                              class="w-full mt-0.5 bg-transparent font-sora font-bold text-base text-[var(--accent)] outline-none" />
+                          </div>
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('soat', -5)"
+                              class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
+                              title="Bajar (-5 días)">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5">
+                                <polyline points="6 9 12 15 18 9" />
+                              </svg>
+                            </button>
+                            <button type="button" onclick="adjustR5Field('soat', 5)" style="margin-left: 5px;"
+                              class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
+                              title="Subir (+5 días)">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5">
+                                <polyline points="18 15 12 9 6 15" />
+                              </svg>
+                            </button>
+                          </div>
                         </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button type="button" onclick="adjustR5Field('soat', -5)"
-                            class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                            title="Bajar (-5 días)">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                              stroke-width="2.5">
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                          <button type="button" onclick="adjustR5Field('soat', 5)"
-                            class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                            title="Subir (+5 días)">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                              stroke-width="2.5">
-                              <polyline points="18 15 12 9 6 15" />
-                            </svg>
-                          </button>
+                        <div class="flex items-center justify-between pt-1 border-t border-[var(--line)]">
+                          <span class="text-[10px] text-[var(--mute)]">Vence:</span>
+                          <input id="r5-date-soat" type="date" onchange="syncR5DateInput(this, 'soat')"
+                            class="bg-transparent text-[11px] text-[var(--ink)] font-sora outline-none cursor-pointer" />
                         </div>
                       </div>
-                      <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--line)]">
-                        <span class="text-[10px] text-[var(--mute)]">Vence:</span>
-                        <input id="r5-date-soat" type="date" onchange="syncR5DateInput(this, 'soat')"
-                          class="bg-transparent text-[11px] text-[var(--ink)] font-sora outline-none cursor-pointer" />
+
+                      <!-- RTM with Expiry Date Picker + Circular ^ and v buttons -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 6px;">
+                          <div class="min-w-0 flex-1" style="margin-right: 6px;">
+                            <label
+                              class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Días
+                              Técnico-Mecánica</label>
+                            <input id="r5-input-rtm" type="number" min="0" max="366" value="0"
+                              oninput="syncR5FieldInput(this, 'rtm')"
+                              class="w-full mt-0.5 bg-transparent font-sora font-bold text-base text-[var(--accent)] outline-none" />
+                          </div>
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('rtm', -5)"
+                              class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
+                              title="Bajar (-5 días)">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5">
+                                <polyline points="6 9 12 15 18 9" />
+                              </svg>
+                            </button>
+                            <button type="button" onclick="adjustR5Field('rtm', 5)" style="margin-left: 5px;"
+                              class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
+                              title="Subir (+5 días)">
+                              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5">
+                                <polyline points="18 15 12 9 6 15" />
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                        <div class="flex items-center justify-between pt-1 border-t border-[var(--line)]">
+                          <span class="text-[10px] text-[var(--mute)]">Vence:</span>
+                          <input id="r5-date-rtm" type="date" onchange="syncR5DateInput(this, 'rtm')"
+                            class="bg-transparent text-[11px] text-[var(--ink)] font-sora outline-none cursor-pointer" />
+                        </div>
                       </div>
                     </div>
 
-                    <!-- RTM with Expiry Date Picker + Circular ^ and v buttons -->
-                    <div class="bt-soft-item p-3 flex flex-col justify-between gap-1.5">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="min-w-0 flex-1">
-                          <label
-                            class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Días
-                            Técnico-Mecánica</label>
-                          <input id="r5-input-rtm" type="number" min="0" max="366" value="0"
-                            oninput="syncR5FieldInput(this, 'rtm')"
-                            class="w-full mt-0.5 bg-transparent font-sora font-bold text-base text-[var(--accent)] outline-none" />
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <button type="button" onclick="adjustR5Field('rtm', -5)"
-                            class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                            title="Bajar (-5 días)">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                              stroke-width="2.5">
-                              <polyline points="6 9 12 15 18 9" />
-                            </svg>
-                          </button>
-                          <button type="button" onclick="adjustR5Field('rtm', 5)"
-                            class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                            title="Subir (+5 días)">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                              stroke-width="2.5">
-                              <polyline points="18 15 12 9 6 15" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                      <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--line)]">
-                        <span class="text-[10px] text-[var(--mute)]">Vence:</span>
-                        <input id="r5-date-rtm" type="date" onchange="syncR5DateInput(this, 'rtm')"
-                          class="bg-transparent text-[11px] text-[var(--ink)] font-sora outline-none cursor-pointer" />
-                      </div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]" style="margin: 6px 0 6px 2px;">
+                      Mantenimiento Chevrolet Joy 1.4L 8V (km restantes)
                     </div>
 
-                    <!-- Oil with Circular ^ and v buttons -->
-                    <div class="bt-soft-item p-3 flex items-center justify-between gap-3">
-                      <div class="min-w-0 flex-1">
+                    <div class="r5-edit-grid">
+                      <!-- 1. Aceite 5W-30 -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 4px;">
+                          <label class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold truncate">Aceite 5W-30</label>
+                          <button type="button" onclick="resetMaintenanceItem('oil')" class="pressable r5-maint-reset-btn" title="Reiniciar intervalo (7.000 km)">↻ 7k</button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                          <input id="r5-input-oil" type="number" min="0" max="15000" step="100" value="0" placeholder="7000"
+                            oninput="syncR5FieldInput(this, 'oil')"
+                            class="w-full bg-transparent font-sora font-bold text-sm text-[var(--ink)] outline-none" />
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('oil', -250)" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">−</button>
+                            <button type="button" onclick="adjustR5Field('oil', 250)" style="margin-left:4px;" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">+</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 2. Correa de distribución (Crítica 1.4L 8V) -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 4px;">
+                          <label class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold truncate">Correa distribución</label>
+                          <button type="button" onclick="resetMaintenanceItem('belt')" class="pressable r5-maint-reset-btn" title="Reiniciar intervalo (50.000 km)">↻ 50k</button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                          <input id="r5-input-belt" type="number" min="0" max="80000" step="500" value="" placeholder="50000"
+                            oninput="syncR5FieldInput(this, 'belt')"
+                            class="w-full bg-transparent font-sora font-bold text-sm text-[var(--ink)] outline-none" />
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('belt', -1000)" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">−</button>
+                            <button type="button" onclick="adjustR5Field('belt', 1000)" style="margin-left:4px;" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">+</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 3. Pastillas de freno -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 4px;">
+                          <label class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold truncate">Pastillas de freno</label>
+                          <button type="button" onclick="resetMaintenanceItem('brakes')" class="pressable r5-maint-reset-btn" title="Reiniciar intervalo (25.000 km)">↻ 25k</button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                          <input id="r5-input-brakes" type="number" min="0" max="60000" step="500" value="" placeholder="25000"
+                            oninput="syncR5FieldInput(this, 'brakes')"
+                            class="w-full bg-transparent font-sora font-bold text-sm text-[var(--ink)] outline-none" />
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('brakes', -500)" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">−</button>
+                            <button type="button" onclick="adjustR5Field('brakes', 500)" style="margin-left:4px;" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">+</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 4. Filtro de aire y bujías -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 4px;">
+                          <label class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold truncate">Filtro aire / bujías</label>
+                          <button type="button" onclick="resetMaintenanceItem('filterPlugs')" class="pressable r5-maint-reset-btn" title="Reiniciar intervalo (15.000 km)">↻ 15k</button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                          <input id="r5-input-filter" type="number" min="0" max="40000" step="500" value="" placeholder="15000"
+                            oninput="syncR5FieldInput(this, 'filterPlugs')"
+                            class="w-full bg-transparent font-sora font-bold text-sm text-[var(--ink)] outline-none" />
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('filterPlugs', -500)" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">−</button>
+                            <button type="button" onclick="adjustR5Field('filterPlugs', 500)" style="margin-left:4px;" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">+</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 5. Rotación de llantas -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
+                        <div class="flex items-center justify-between" style="margin-bottom: 4px;">
+                          <label class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold truncate">Rotación llantas</label>
+                          <button type="button" onclick="resetMaintenanceItem('tiresRot')" class="pressable r5-maint-reset-btn" title="Reiniciar intervalo (10.000 km)">↻ 10k</button>
+                        </div>
+                        <div class="flex items-center justify-between">
+                          <input id="r5-input-tires" type="number" min="0" max="30000" step="500" value="" placeholder="10000"
+                            oninput="syncR5FieldInput(this, 'tiresRot')"
+                            class="w-full bg-transparent font-sora font-bold text-sm text-[var(--ink)] outline-none" />
+                          <div class="flex items-center shrink-0">
+                            <button type="button" onclick="adjustR5Field('tiresRot', -500)" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">−</button>
+                            <button type="button" onclick="adjustR5Field('tiresRot', 500)" style="margin-left:4px;" class="w-6 h-6 rounded-full soft-surface flex items-center justify-center text-xs font-bold">+</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 6. Policy Insurance text card -->
+                      <div class="bt-soft-item p-2.5 flex flex-col justify-between">
                         <label
-                          class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Próximo
-                          Cambio Aceite (km)</label>
-                        <input id="r5-input-oil" type="number" min="0" max="15000" step="100" value="0"
-                          oninput="syncR5FieldInput(this, 'oil')"
-                          class="w-full mt-0.5 bg-transparent font-sora font-bold text-base text-[var(--ink)] outline-none" />
+                          class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Aseguradora
+                          / Póliza</label>
+                        <input id="r5-input-ins" type="text" value="" placeholder="Ej: Sura / Bolívar"
+                          class="w-full mt-1 bg-transparent font-semibold text-xs text-emerald-500 outline-none" />
                       </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onclick="adjustR5Field('oil', -100)"
-                          class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                          title="Bajar (-100 km)">
-                          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2.5">
-                            <polyline points="6 9 12 15 18 9" />
-                          </svg>
-                        </button>
-                        <button type="button" onclick="adjustR5Field('oil', 100)"
-                          class="w-7 h-7 rounded-full soft-surface soft-surface-interactive flex items-center justify-center text-xs font-bold text-[var(--ink)] hover:text-[var(--accent)] active:scale-90 transition shadow-sm"
-                          title="Subir (+100 km)">
-                          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2.5">
-                            <polyline points="18 15 12 9 6 15" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-
-                    <!-- Policy Insurance text card -->
-                    <div class="bt-soft-item p-3 flex flex-col justify-between">
-                      <label
-                        class="text-[10px] text-[var(--mute)] uppercase tracking-wider font-semibold block">Aseguradora
-                        / Póliza</label>
-                      <input id="r5-input-ins" type="text" value="" placeholder="Ej: Sura / Bolivar / Todo Riesgo"
-                        class="w-full mt-1 bg-transparent font-semibold text-xs text-emerald-500 outline-none" />
                     </div>
                   </div>
 
-                  <div class="flex items-center justify-between pt-1 gap-3">
-                    <span class="text-[10px] text-[var(--mute)] leading-tight">RUNT/R5 exigen captcha manual en web;
-                      elige la fecha una vez y JoyOS descuenta cada día automáticamente.</span>
+                  <div class="flex items-center justify-between pt-1 shrink-0">
+                    <span class="text-[10px] text-[var(--mute)] leading-tight" style="margin-right: 10px;">Cada viaje guardado en el Trip Log descuenta km automáticamente; aviso diario ≤15d o ≤500km.</span>
                     <button onclick="saveR5VehicleForm()"
                       class="pressable px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs shadow-md shrink-0">
                       Guardar Datos
@@ -11807,7 +12013,12 @@
           </div>
 
           <div id="ss-big-date" class="font-sora text-lg font-light text-white/80 mt-3 tracking-wide">Jueves, 12 de
-            noviembre · 22 °C</div>
+            noviembre · Popayán</div>
+
+          <div id="ss-weather-pill" class="ss-weather-pill">
+            <svg id="ss-weather-icon" class="ic" viewBox="0 0 24 24"></svg>
+            <span id="ss-weather-text" class="tabular-nums">22 °C · Clima en vivo</span>
+          </div>
 
           <div class="ss-info-strip">
             <div id="ss-speed-pill" class="ss-tele-pill">
@@ -12517,6 +12728,15 @@
       return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
     }
 
+    const JOY_MAINT_PLAN = [
+      { key: 'oil', stateProp: 'oilKmLeft', inputId: 'r5-input-oil', subKmId: 'r5-sub-oil-km', subBarId: 'r5-sub-oil-bar', label: 'Aceite 5W-30', defaultKm: 7000, maxKm: 15000 },
+      { key: 'belt', stateProp: 'beltKmLeft', inputId: 'r5-input-belt', subKmId: 'r5-sub-belt-km', subBarId: 'r5-sub-belt-bar', label: 'Correa de distribución', defaultKm: 50000, maxKm: 80000 },
+      { key: 'brakes', stateProp: 'brakesKmLeft', inputId: 'r5-input-brakes', subKmId: 'r5-sub-brakes-km', subBarId: 'r5-sub-brakes-bar', label: 'Pastillas de freno', defaultKm: 25000, maxKm: 60000 },
+      { key: 'filterPlugs', stateProp: 'filterPlugsKmLeft', inputId: 'r5-input-filter', subKmId: 'r5-sub-filter-km', subBarId: 'r5-sub-filter-bar', label: 'Filtro aire / bujías', defaultKm: 15000, maxKm: 40000 },
+      { key: 'tiresRot', stateProp: 'tiresRotKmLeft', inputId: 'r5-input-tires', subKmId: 'r5-sub-tires-km', subBarId: 'r5-sub-tires-bar', label: 'Rotación de llantas', defaultKm: 10000, maxKm: 30000 }
+    ];
+    const JOY_DAILY_MAINT_ALERT_DAY_KEY = 'joyos_last_maint_alert_day';
+
     const defaultR5State = {
       plate: '',
       ownerDoc: '',
@@ -12531,15 +12751,170 @@
       picoStartLabel: '7:00 a. m.',
       picoEndLabel: '8:00 p. m.',
       expiringAlert: false,
+      maintAlert: false,
       soatDays: 0,
       rtmDays: 0,
       soatExpiryDate: '',
       rtmExpiryDate: '',
       oilKm: 0,
-      oilKmLeft: 0
+      oilKmLeft: 0,
+      oilConfigured: false,
+      beltKmLeft: null,
+      brakesKmLeft: null,
+      filterPlugsKmLeft: null,
+      tiresRotKmLeft: null,
+      maintCarryKm: 0
     };
     const savedR5 = safeGetStorage('joyos_v8_r5_vehicle');
     const r5State = Object.assign({}, defaultR5State, savedR5 || {});
+    if ((Number(r5State.oilKmLeft) || Number(r5State.oilKm) || 0) > 0) {
+      r5State.oilConfigured = true;
+    }
+
+    function getMaintPlanDef(key) {
+      for (let i = 0; i < JOY_MAINT_PLAN.length; i++) {
+        if (JOY_MAINT_PLAN[i].key === key) return JOY_MAINT_PLAN[i];
+      }
+      return null;
+    }
+
+    function getMaintItemKm(key) {
+      if (key === 'oil') {
+        const rawOil = (typeof r5State.oilKmLeft === 'number' && !isNaN(r5State.oilKmLeft))
+          ? r5State.oilKmLeft
+          : ((typeof r5State.oilKm === 'number' && !isNaN(r5State.oilKm)) ? r5State.oilKm : 0);
+        if (rawOil > 0 || r5State.oilConfigured) return Math.max(0, Math.round(rawOil));
+        return null;
+      }
+      const def = getMaintPlanDef(key);
+      if (!def) return null;
+      const v = r5State[def.stateProp];
+      if (typeof v === 'number' && isFinite(v) && v >= 0) return Math.round(v);
+      return null;
+    }
+
+    function setMaintItemKm(key, kmVal) {
+      const def = getMaintPlanDef(key);
+      if (!def) return;
+      if (kmVal === null || kmVal === '' || typeof kmVal === 'undefined') {
+        if (key === 'oil') {
+          r5State.oilKmLeft = 0;
+          r5State.oilKm = 0;
+          r5State.oilConfigured = false;
+        } else {
+          r5State[def.stateProp] = null;
+        }
+        return;
+      }
+      const clamped = Math.max(0, Math.min(def.maxKm, Math.round(Number(kmVal) || 0)));
+      if (key === 'oil') {
+        r5State.oilKmLeft = clamped;
+        r5State.oilKm = clamped;
+        r5State.oilConfigured = true;
+      } else {
+        r5State[def.stateProp] = clamped;
+      }
+    }
+
+    function getDueLegalAndMaintenanceItems() {
+      const due = [];
+      if ((r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.soatExpiryDate && r5State.soatDays <= 0)) {
+        due.push({
+          kind: 'legal',
+          key: 'soat',
+          label: 'SOAT',
+          detail: r5State.soatDays <= 0 ? 'Vencido' : (r5State.soatDays + ' días'),
+          urgent: r5State.soatDays <= 0
+        });
+      }
+      if ((r5State.rtmDays > 0 && r5State.rtmDays <= 15) || (r5State.rtmExpiryDate && r5State.rtmDays <= 0)) {
+        due.push({
+          kind: 'legal',
+          key: 'rtm',
+          label: 'Técnico-Mecánica',
+          detail: r5State.rtmDays <= 0 ? 'Vencida' : (r5State.rtmDays + ' días'),
+          urgent: r5State.rtmDays <= 0
+        });
+      }
+      for (let i = 0; i < JOY_MAINT_PLAN.length; i++) {
+        const def = JOY_MAINT_PLAN[i];
+        const km = getMaintItemKm(def.key);
+        if (km !== null && km <= 500) {
+          due.push({
+            kind: 'maint',
+            key: def.key,
+            label: def.label,
+            detail: km <= 0 ? 'Vencido (0 km)' : (km + ' km'),
+            urgent: km <= 0
+          });
+        }
+      }
+      return due;
+    }
+
+    function deductMaintenanceKmFromTrip(distKm) {
+      const d = Number(distKm);
+      if (!isFinite(d) || d <= 0) return 0;
+      const carry = (typeof r5State.maintCarryKm === 'number' && isFinite(r5State.maintCarryKm)) ? r5State.maintCarryKm : 0;
+      const total = carry + d;
+      const wholeKm = Math.floor(total);
+      r5State.maintCarryKm = Number((total - wholeKm).toFixed(3));
+      if (wholeKm <= 0) {
+        safeSetStorage('joyos_v8_r5_vehicle', r5State);
+        return 0;
+      }
+      let anyDeducted = false;
+      for (let i = 0; i < JOY_MAINT_PLAN.length; i++) {
+        const def = JOY_MAINT_PLAN[i];
+        const cur = getMaintItemKm(def.key);
+        if (cur !== null && cur > 0) {
+          setMaintItemKm(def.key, Math.max(0, cur - wholeKm));
+          anyDeducted = true;
+        }
+      }
+      if (anyDeducted) {
+        recomputeR5LegalStatus();
+        safeSetStorage('joyos_v8_r5_vehicle', r5State);
+        if (typeof renderAll === 'function') renderAll();
+      } else {
+        safeSetStorage('joyos_v8_r5_vehicle', r5State);
+      }
+      return wholeKm;
+    }
+
+    function checkDailyLegalAndMaintenanceAlert(force) {
+      try {
+        if (!force && typeof isSystemClockTrusted === 'function' && !isSystemClockTrusted()) return false;
+        const todayKey = (typeof getTrustedDateKey === 'function') ? getTrustedDateKey() : new Date().toISOString().slice(0, 10);
+        const lastDay = safeGetStorage(JOY_DAILY_MAINT_ALERT_DAY_KEY);
+        if (!force && lastDay === todayKey) return false;
+        const due = getDueLegalAndMaintenanceItems();
+        if (!due.length) return false;
+
+        safeSetStorage(JOY_DAILY_MAINT_ALERT_DAY_KEY, todayKey);
+        const summary = due.slice(0, 3).map(function (it) { return it.label + ' (' + it.detail + ')'; }).join(' · ') +
+          (due.length > 3 ? (' +' + (due.length - 3) + ' más') : '');
+        const hasUrgent = due.some(function (it) { return it.urgent; });
+        if (typeof enqueueNotification === 'function') {
+          enqueueNotification({
+            type: 'alert',
+            dedupKey: 'joy_daily_maint_reminder',
+            durationMs: 7500,
+            dotClass: hasUrgent
+              ? 'w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_12px_#fb7185] shrink-0'
+              : 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24] shrink-0',
+            title: hasUrgent ? 'Mantenimiento / Vigencia vencida' : 'Recordatorio de Mantenimiento',
+            tag: summary,
+            tagClass: hasUrgent ? 'text-[11px] font-semibold text-rose-400 pl-1' : 'text-[11px] font-semibold text-amber-400 pl-1',
+            targetTab: 'settings',
+            targetSubView: 'r5'
+          });
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
 
     function recomputeR5LegalStatus() {
       if (r5State.soatExpiryDate) {
@@ -12550,7 +12925,16 @@
         const d = calcDaysUntilIso(r5State.rtmExpiryDate);
         if (d !== null) r5State.rtmDays = d;
       }
-      r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
+      const legalDue = (r5State.soatDays > 0 && r5State.soatDays <= 15) ||
+        (r5State.rtmDays > 0 && r5State.rtmDays <= 15) ||
+        (!!r5State.soatExpiryDate && r5State.soatDays <= 0) ||
+        (!!r5State.rtmExpiryDate && r5State.rtmDays <= 0);
+      const maintDue = JOY_MAINT_PLAN.some(function (def) {
+        const km = getMaintItemKm(def.key);
+        return km !== null && km <= 500;
+      });
+      r5State.maintAlert = maintDue;
+      r5State.expiringAlert = legalDue;
       if (r5State.plate && typeof computeRealPicoYPlaca === 'function' && !r5State._simPicoOverride) {
         const pico = computeRealPicoYPlaca(r5State.plate, r5State.city);
         r5State.picoRestricted = !!pico.restricted;
@@ -14607,7 +14991,14 @@
       if (rEl) rEl.value = r5State.rtmDays || 0;
       if (sdEl) sdEl.value = r5State.soatExpiryDate || (r5State.soatDays > 0 ? isoDateFromDays(r5State.soatDays) : '');
       if (rdEl) rdEl.value = r5State.rtmExpiryDate || (r5State.rtmDays > 0 ? isoDateFromDays(r5State.rtmDays) : '');
-      if (oEl) oEl.value = r5State.oilKmLeft || r5State.oilKm || 0;
+      for (let i = 0; i < JOY_MAINT_PLAN.length; i++) {
+        const def = JOY_MAINT_PLAN[i];
+        const mEl = document.getElementById(def.inputId);
+        if (mEl) {
+          const km = getMaintItemKm(def.key);
+          mEl.value = km !== null ? String(km) : '';
+        }
+      }
       if (iEl) iEl.value = r5State.insurer || r5State.insurance || '';
       if (gpsTag) gpsTag.textContent = r5State.detectedCityLabel ? ('GPS: ' + r5State.detectedCityLabel) : '';
       if (r5State.cityAutoGps && lastGpsCoords && hasReceivedFix) {
@@ -14987,6 +15378,18 @@
       return buildTimedPicoResult(isDayRest, restrictedList, now, sched, '(' + restrictedList.join(' y ') + ')');
     }
 
+    function resetMaintenanceItem(key) {
+      const def = getMaintPlanDef(key);
+      if (!def) return;
+      setMaintItemKm(key, def.defaultKm);
+      const el = document.getElementById(def.inputId);
+      if (el) el.value = String(def.defaultKm);
+      recomputeR5LegalStatus();
+      safeSetStorage('joyos_v8_r5_vehicle', r5State);
+      renderAll();
+      showJoyToast(def.label, 'Reiniciado a ' + def.defaultKm.toLocaleString('es-CO') + ' km', 'ok');
+    }
+
     function adjustR5Field(field, delta) {
       if (field === 'soat') {
         r5State.soatDays = Math.max(0, Math.min(366, (r5State.soatDays || 0) + delta));
@@ -15002,14 +15405,18 @@
         const dtEl = document.getElementById('r5-date-rtm');
         if (el) el.value = r5State.rtmDays;
         if (dtEl) dtEl.value = r5State.rtmExpiryDate;
-      } else if (field === 'oil') {
-        const cur = r5State.oilKmLeft || r5State.oilKm || 0;
-        r5State.oilKmLeft = Math.max(0, Math.min(15000, cur + delta));
-        r5State.oilKm = r5State.oilKmLeft;
-        const el = document.getElementById('r5-input-oil');
-        if (el) el.value = r5State.oilKmLeft;
+      } else {
+        const def = getMaintPlanDef(field);
+        if (def) {
+          const cur = getMaintItemKm(field);
+          const base = cur !== null ? cur : (delta > 0 ? 0 : def.defaultKm);
+          const next = Math.max(0, Math.min(def.maxKm, base + delta));
+          setMaintItemKm(field, next);
+          const el = document.getElementById(def.inputId);
+          if (el) el.value = String(next);
+        }
       }
-      r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
+      recomputeR5LegalStatus();
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
       renderAll();
     }
@@ -15029,14 +15436,29 @@
         const numEl = document.getElementById('r5-input-rtm');
         if (numEl) numEl.value = daysLeft;
       }
-      r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
+      recomputeR5LegalStatus();
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
       renderAll();
     }
 
     function syncR5FieldInput(el, field) {
       if (!el) return;
-      const val = parseInt(el.value, 10);
+      const rawStr = String(el.value || '').trim();
+      const def = getMaintPlanDef(field);
+      if (def) {
+        if (rawStr === '') {
+          setMaintItemKm(field, null);
+        } else {
+          const valM = parseInt(rawStr, 10);
+          if (isNaN(valM)) return;
+          setMaintItemKm(field, Math.max(0, valM));
+        }
+        recomputeR5LegalStatus();
+        safeSetStorage('joyos_v8_r5_vehicle', r5State);
+        renderAll();
+        return;
+      }
+      const val = parseInt(rawStr, 10);
       if (isNaN(val)) return;
       if (field === 'soat') {
         r5State.soatDays = Math.max(0, val);
@@ -15050,11 +15472,7 @@
         const dtEl = document.getElementById('r5-date-rtm');
         if (dtEl) dtEl.value = r5State.rtmExpiryDate;
       }
-      if (field === 'oil') {
-        r5State.oilKmLeft = Math.max(0, val);
-        r5State.oilKm = r5State.oilKmLeft;
-      }
-      r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
+      recomputeR5LegalStatus();
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
       renderAll();
     }
@@ -15132,23 +15550,24 @@
         r5State.rtmDays = Math.max(0, +rEl.value);
         r5State.rtmExpiryDate = r5State.rtmDays > 0 ? isoDateFromDays(r5State.rtmDays) : '';
       }
-      if (oEl && !isNaN(+oEl.value)) {
-        r5State.oilKmLeft = Math.max(0, +oEl.value);
-        r5State.oilKm = r5State.oilKmLeft;
+      for (let i = 0; i < JOY_MAINT_PLAN.length; i++) {
+        const def = JOY_MAINT_PLAN[i];
+        const mEl = document.getElementById(def.inputId);
+        if (mEl) {
+          const rawM = String(mEl.value || '').trim();
+          if (rawM === '') {
+            setMaintItemKm(def.key, null);
+          } else if (!isNaN(+rawM)) {
+            setMaintItemKm(def.key, Math.max(0, +rawM));
+          }
+        }
       }
       if (iEl && iEl.value.trim()) {
         r5State.insurer = iEl.value.trim();
         r5State.insurance = r5State.insurer;
       }
       r5State._simPicoOverride = false;
-      const picoStatus = computeRealPicoYPlaca(r5State.plate, r5State.city);
-      r5State.picoRestricted = !!picoStatus.restricted;
-      r5State.picoPhase = picoStatus.phase || 'free';
-      r5State.picoLabel = picoStatus.label || 'Hoy puedes salir';
-      r5State.picoHolidayName = picoStatus.holidayName || '';
-      r5State.picoStartLabel = picoStatus.startLabel || '7:00 a. m.';
-      r5State.picoEndLabel = picoStatus.endLabel || '8:00 p. m.';
-      r5State.expiringAlert = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (r5State.rtmDays > 0 && r5State.rtmDays <= 15);
+      recomputeR5LegalStatus();
       safeSetStorage('joyos_v8_r5_vehicle', r5State);
 
       state.tab = 'settings';
@@ -15320,8 +15739,9 @@
         const opts = { weekday: 'long', day: 'numeric', month: 'long' };
         const dStr = now.toLocaleDateString('es-CO', opts);
         const cityStr = (typeof r5State !== 'undefined' && r5State.city) ? r5State.city : 'Colombia';
-        ssDate.textContent = `${dStr.charAt(0).toUpperCase() + dStr.slice(1)} · ${cityStr} ${formatTemp(state.weatherTemp)}`;
+        ssDate.textContent = `${dStr.charAt(0).toUpperCase() + dStr.slice(1)} · ${cityStr}`;
       }
+      if (typeof renderWeatherWidgets === 'function') renderWeatherWidgets();
     }
 
     function updateScreensaverUI() {
@@ -22505,6 +22925,10 @@
           autoDetectCityFromCoords(lat, lon, false);
         }
 
+        if (hasReceivedFix && typeof maybeRefreshWeatherFromGps === 'function') {
+          maybeRefreshWeatherFromGps(lat, lon);
+        }
+
         syncNavTelemetryToHUD(lat, lon);
 
         // Si el auto va en marcha y pasaron > 15s desde un paneo manual, retomar seguimiento automáticamente
@@ -22913,6 +23337,9 @@
         tripHistoryList.length = MAX_TRIP_HISTORY;
       }
       saveTripHistory();
+      if (typeof deductMaintenanceKmFromTrip === 'function') {
+        deductMaintenanceKmFromTrip(entry.distanceKm);
+      }
       return entry;
     }
 
@@ -23894,7 +24321,11 @@
       const topBatt = document.getElementById('top-phone-batt');
       const topWea = document.getElementById('top-weather-temp');
 
-      if (topWea) topWea.textContent = formatTemp(state.weatherTemp);
+      if (typeof renderWeatherWidgets === 'function') {
+        renderWeatherWidgets();
+      } else if (topWea) {
+        topWea.textContent = formatTemp(state.weatherTemp);
+      }
       if (topBt) {
         topBt.className = `ic ${state.btEnabled ? 'on' : 'off'} transition-all duration-200`;
         topBt.style.setProperty('color', state.btEnabled ? 'var(--accent)' : '#71717a', 'important');
@@ -24659,40 +25090,67 @@
       }
 
       const expBadge = document.getElementById('r5-sub-expiry-badge');
+      const anyAlert = !!r5State.expiringAlert || !!r5State.maintAlert;
       if (expBadge) {
-        expBadge.textContent = !hasPlate ? 'Sin datos' : (r5State.expiringAlert ? '⚠️ Próximo a vencer' : 'Todo vigente');
-        expBadge.className = !hasPlate ? 'text-[11px] font-semibold text-[var(--mute)]' : (r5State.expiringAlert ? 'text-[11px] font-bold text-amber-500' : 'text-[11px] font-semibold text-emerald-500');
+        expBadge.textContent = (!hasPlate && !anyAlert) ? 'Sin datos' : (anyAlert ? '⚠️ Próximo / Revisar' : 'Todo al día');
+        expBadge.className = (!hasPlate && !anyAlert) ? 'text-[11px] font-semibold text-[var(--mute)]' : (anyAlert ? 'text-[11px] font-bold text-amber-500' : 'text-[11px] font-semibold text-emerald-500');
       }
 
       const soatDaysEl = document.getElementById('r5-sub-soat-days');
       const soatBarEl = document.getElementById('r5-sub-soat-bar');
+      const soatWarn = (r5State.soatDays > 0 && r5State.soatDays <= 15) || (!!r5State.soatExpiryDate && r5State.soatDays <= 0);
       if (soatDaysEl) {
-        soatDaysEl.textContent = r5State.soatDays > 0 ? `${r5State.soatDays} días restantes` : 'Sin configurar';
-        soatDaysEl.className = r5State.expiringAlert ? 'font-sora font-bold text-amber-500' : 'font-sora font-semibold text-[var(--accent)]';
+        soatDaysEl.textContent = r5State.soatDays > 0 ? `${r5State.soatDays} días` : (r5State.soatExpiryDate ? 'Vencido' : 'Sin configurar');
+        soatDaysEl.className = soatWarn ? 'font-sora font-bold text-amber-500 tabular-nums' : 'font-sora font-semibold text-[var(--accent)] tabular-nums';
       }
       if (soatBarEl) {
         const soatPct = r5State.soatDays > 0 ? Math.min(100, Math.max(5, Math.round((r5State.soatDays / 365) * 100))) : 0;
         soatBarEl.style.width = `${soatPct}%`;
-        soatBarEl.className = r5State.expiringAlert ? 'h-full rounded-full bg-amber-500 transition-all duration-300' : 'h-full rounded-full bg-emerald-500 transition-all duration-300';
+        soatBarEl.className = soatWarn ? 'h-full rounded-full bg-amber-500 transition-all duration-300' : 'h-full rounded-full bg-emerald-500 transition-all duration-300';
       }
 
       const rtmDaysEl = document.getElementById('r5-sub-rtm-days');
       const rtmBarEl = document.getElementById('r5-sub-rtm-bar');
+      const rtmWarn = (r5State.rtmDays > 0 && r5State.rtmDays <= 15) || (!!r5State.rtmExpiryDate && r5State.rtmDays <= 0);
       if (rtmDaysEl) {
-        rtmDaysEl.textContent = r5State.rtmDays > 0 ? `${r5State.rtmDays} días restantes` : 'Sin configurar';
+        rtmDaysEl.textContent = r5State.rtmDays > 0 ? `${r5State.rtmDays} días` : (r5State.rtmExpiryDate ? 'Vencida' : 'Sin configurar');
+        rtmDaysEl.className = rtmWarn ? 'font-sora font-bold text-amber-500 tabular-nums' : 'font-sora font-semibold text-[var(--accent)] tabular-nums';
       }
       if (rtmBarEl) {
         const rtmPct = r5State.rtmDays > 0 ? Math.min(100, Math.max(5, Math.round((r5State.rtmDays / 365) * 100))) : 0;
         rtmBarEl.style.width = `${rtmPct}%`;
+        rtmBarEl.className = rtmWarn ? 'h-full rounded-full bg-amber-500 transition-all duration-300' : 'h-full rounded-full bg-[var(--accent)] transition-all duration-300';
       }
 
-      const oilKmEl = document.getElementById('r5-sub-oil-km');
-      const oilBarEl = document.getElementById('r5-sub-oil-bar');
-      const oilLeft = r5State.oilKmLeft || r5State.oilKm || 0;
-      if (oilKmEl) oilKmEl.textContent = oilLeft > 0 ? `en ${oilLeft.toLocaleString('es-CO')} km` : 'Sin configurar';
-      if (oilBarEl) {
-        const oilPct = oilLeft > 0 ? Math.min(100, Math.max(5, Math.round((oilLeft / 5000) * 100))) : 0;
-        oilBarEl.style.width = `${oilPct}%`;
+      for (let mIdx = 0; mIdx < JOY_MAINT_PLAN.length; mIdx++) {
+        const mDef = JOY_MAINT_PLAN[mIdx];
+        const mKmEl = document.getElementById(mDef.subKmId);
+        const mBarEl = document.getElementById(mDef.subBarId);
+        const kmLeft = getMaintItemKm(mDef.key);
+        const isOverdue = kmLeft !== null && kmLeft <= 0;
+        const isDueSoon = kmLeft !== null && kmLeft > 0 && kmLeft <= 500;
+        if (mKmEl) {
+          if (kmLeft === null) {
+            mKmEl.textContent = 'Sin configurar';
+            mKmEl.className = 'font-sora font-semibold text-[var(--mute)] tabular-nums';
+          } else if (isOverdue) {
+            mKmEl.textContent = 'Vencido (0 km)';
+            mKmEl.className = 'font-sora font-bold text-rose-400 tabular-nums';
+          } else if (isDueSoon) {
+            mKmEl.textContent = '⚠️ ' + kmLeft.toLocaleString('es-CO') + ' km';
+            mKmEl.className = 'font-sora font-bold text-amber-500 tabular-nums';
+          } else {
+            mKmEl.textContent = 'en ' + kmLeft.toLocaleString('es-CO') + ' km';
+            mKmEl.className = 'font-sora font-semibold text-[var(--accent)] tabular-nums';
+          }
+        }
+        if (mBarEl) {
+          const pct = kmLeft === null ? 0 : (isOverdue ? 4 : Math.min(100, Math.max(5, Math.round((kmLeft / mDef.defaultKm) * 100))));
+          mBarEl.style.width = pct + '%';
+          mBarEl.className = isOverdue
+            ? 'h-full rounded-full bg-rose-500 transition-all duration-300'
+            : (isDueSoon ? 'h-full rounded-full bg-amber-500 transition-all duration-300' : 'h-full rounded-full bg-[var(--accent)] transition-all duration-300');
+        }
       }
 
       const subBattCpuTxt = document.getElementById('r5-sub-batt-cpu-txt');
@@ -25015,27 +25473,280 @@
     bindGaugeSwipe('home-gauge-swipe');
     bindGaugeSwipe('cockpit-gauge-wrapper');
 
-    // --- CLIMA DINÁMICO REAL + TELEMETRÍA BRIDGE ---
-    function refreshDynamicWeather() {
-      if (typeof navigator !== 'undefined' && navigator.geolocation && typeof navigator.geolocation.getCurrentPosition === 'function') {
-        navigator.geolocation.getCurrentPosition(pos => {
-          const lat = pos.coords.latitude.toFixed(2);
-          const lon = pos.coords.longitude.toFixed(2);
-          fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`)
-            .then(r => r.json())
-            .then(d => {
-              if (d && d.current_weather && typeof d.current_weather.temperature === 'number') {
-                state.weatherTemp = Math.round(d.current_weather.temperature);
-                renderAll();
-              }
-            }).catch(() => { });
-        }, () => { }, { timeout: 4000 });
+    // --- CLIMA DINÁMICO REAL (GPS NATIVO + CACHÉ OFFLINE + CIELO, SENSACIÓN Y LLUVIA) ---
+    var WEATHER_CACHE_STORAGE_KEY = 'joyos_v1_weather_cache';
+    var weatherState = window._joyWeatherState || (window._joyWeatherState = {
+      tempC: (typeof state !== 'undefined' && typeof state.weatherTemp === 'number') ? state.weatherTemp : 22,
+      feelsLikeC: null,
+      weatherCode: 2,
+      isDay: 1,
+      rainProb: null,
+      lat: null,
+      lon: null,
+      updatedAt: 0,
+      cached: false,
+      loadedReal: false
+    });
+    var _lastWeatherFetchAt = 0;
+    var _lastWeatherFetchCoords = null;
+    var _lastRenderedWeatherIconKey = '';
+
+    function getWeatherStateSafe() {
+      if (!window._joyWeatherState) {
+        window._joyWeatherState = {
+          tempC: (typeof state !== 'undefined' && typeof state.weatherTemp === 'number') ? state.weatherTemp : 22,
+          feelsLikeC: null,
+          weatherCode: 2,
+          isDay: 1,
+          rainProb: null,
+          lat: null,
+          lon: null,
+          updatedAt: 0,
+          cached: false,
+          loadedReal: false
+        };
+      }
+      weatherState = window._joyWeatherState;
+      return weatherState;
+    }
+
+    function describeWmoWeather(code, isDay) {
+      const c = Number(code);
+      const day = isDay !== 0 && isDay !== false;
+      if (c === 0) return { label: day ? 'Despejado' : 'Noche despejada', icon: day ? 'sun' : 'moon', rainy: false };
+      if (c === 1 || c === 2) return { label: 'Parcialmente nublado', icon: day ? 'partly_cloudy' : 'partly_cloudy_night', rainy: false };
+      if (c === 3) return { label: 'Nublado', icon: 'cloudy', rainy: false };
+      if (c === 45 || c === 48) return { label: 'Neblina', icon: 'fog', rainy: false };
+      if ((c >= 51 && c <= 57)) return { label: 'Llovizna', icon: 'drizzle', rainy: true };
+      if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return { label: 'Lluvia', icon: 'rain', rainy: true };
+      if ((c >= 71 && c <= 77) || c === 85 || c === 86) return { label: 'Granizo / Lluvia', icon: 'rain', rainy: true };
+      if (c >= 95 && c <= 99) return { label: 'Tormenta', icon: 'storm', rainy: true };
+      return { label: 'Clima en vivo', icon: day ? 'partly_cloudy' : 'partly_cloudy_night', rainy: false };
+    }
+
+    function getWeatherSvgInner(iconKey) {
+      if (iconKey === 'sun') {
+        return '<circle cx="12" cy="12" r="4.5" stroke="#fbbf24" />' +
+          '<path d="M12 2v2.5M12 19.5V22M4.93 4.93l1.77 1.77M17.3 17.3l1.77 1.77M2 12h2.5M19.5 12H22M4.93 19.07l1.77-1.77M17.3 6.7l1.77-1.77" stroke="#fbbf24" />';
+      }
+      if (iconKey === 'moon') {
+        return '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" stroke="#93c5fd" />';
+      }
+      if (iconKey === 'partly_cloudy_night') {
+        return '<path d="M15.5 4.2a4.5 4.5 0 0 0 4.3 5.8" stroke="#93c5fd" />' +
+          '<path d="M13 20H7a4.5 4.5 0 1 1 4.4-5.4H13a2.8 2.8 0 0 1 0 5.4Z" />';
+      }
+      if (iconKey === 'cloudy') {
+        return '<path d="M17.5 19H7a5 5 0 1 1 1.4-9.8A6 6 0 0 1 19.8 11a4 4 0 0 1-2.3 8Z" />';
+      }
+      if (iconKey === 'fog') {
+        return '<path d="M17.5 15H7a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 19 8a3.5 3.5 0 0 1-1.5 7Z" />' +
+          '<line x1="4" y1="18.5" x2="20" y2="18.5" opacity="0.7" />' +
+          '<line x1="6" y1="21.5" x2="18" y2="21.5" opacity="0.55" />';
+      }
+      if (iconKey === 'drizzle' || iconKey === 'rain') {
+        return '<path d="M17.5 14.5H7a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 19 7.5a3.5 3.5 0 0 1-1.5 7Z" />' +
+          '<line x1="8" y1="17.5" x2="7" y2="21" stroke="#38bdf8" />' +
+          '<line x1="12.5" y1="17.5" x2="11.5" y2="21.5" stroke="#38bdf8" />' +
+          '<line x1="17" y1="17.5" x2="16" y2="21" stroke="#38bdf8" />';
+      }
+      if (iconKey === 'storm') {
+        return '<path d="M17.5 13.5H7a4.5 4.5 0 1 1 1.3-8.8A5.5 5.5 0 0 1 19 6.5a3.5 3.5 0 0 1-1.5 7Z" />' +
+          '<polyline points="13 13.5 10.2 18 13.2 18 11.2 22.5" stroke="#fbbf24" />' +
+          '<line x1="7.5" y1="17" x2="6.5" y2="20" stroke="#38bdf8" />';
+      }
+      return '<path d="M12 2v2" stroke="#fbbf24" />' +
+        '<path d="m4.93 4.93 1.41 1.41" stroke="#fbbf24" />' +
+        '<path d="M20 12h2" stroke="#fbbf24" />' +
+        '<path d="m19.07 4.93-1.41 1.41" stroke="#fbbf24" />' +
+        '<path d="M15.947 12.65a4 4 0 0 0-5.925-4.128" stroke="#fbbf24" />' +
+        '<path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z" />';
+    }
+
+    function renderWeatherWidgets() {
+      const ws = getWeatherStateSafe();
+      const meta = describeWmoWeather(ws.weatherCode, ws.isDay);
+      const topTemp = document.getElementById('top-weather-temp');
+      const topIcon = document.getElementById('top-weather-icon');
+      const topRain = document.getElementById('top-weather-rain');
+      const topPill = document.getElementById('top-weather-pill');
+
+      if (topTemp) topTemp.textContent = formatTemp(ws.tempC);
+      if (topIcon && _lastRenderedWeatherIconKey !== meta.icon) {
+        topIcon.innerHTML = getWeatherSvgInner(meta.icon);
+      }
+      const hasRainProb = typeof ws.rainProb === 'number' && isFinite(ws.rainProb) && ws.rainProb >= 0;
+      const showRainBadge = hasRainProb && (ws.rainProb >= 30 || meta.rainy);
+      if (topRain) {
+        if (showRainBadge) {
+          topRain.textContent = '💧 ' + Math.round(ws.rainProb) + '%';
+          topRain.classList.remove('hidden');
+        } else {
+          topRain.classList.add('hidden');
+        }
+      }
+      if (topPill) {
+        const feelsPart = typeof ws.feelsLikeC === 'number' ? (' · Sensación ' + formatTemp(ws.feelsLikeC)) : '';
+        const rainPart = hasRainProb ? (' · Lluvia ' + Math.round(ws.rainProb) + '%') : '';
+        topPill.setAttribute('title', meta.label + ' ' + formatTemp(ws.tempC) + feelsPart + rainPart + ' (Toca para actualizar)');
+      }
+
+      const ssIcon = document.getElementById('ss-weather-icon');
+      const ssText = document.getElementById('ss-weather-text');
+      if (ssIcon && _lastRenderedWeatherIconKey !== meta.icon) {
+        ssIcon.innerHTML = getWeatherSvgInner(meta.icon);
+      }
+      if (ssText) {
+        const parts = [formatTemp(ws.tempC), meta.label];
+        if (typeof ws.feelsLikeC === 'number' && isFinite(ws.feelsLikeC)) {
+          parts.push('Sens. ' + formatTemp(ws.feelsLikeC));
+        }
+        if (hasRainProb) {
+          parts.push('💧 ' + Math.round(ws.rainProb) + '%');
+        }
+        ssText.textContent = parts.join(' · ');
+      }
+      _lastRenderedWeatherIconKey = meta.icon;
+    }
+
+    function applyWeatherSnapshot(d, persist) {
+      if (!d || typeof d.tempC !== 'number' || !isFinite(d.tempC)) return false;
+      const ws = getWeatherStateSafe();
+      ws.tempC = Math.round(d.tempC);
+      ws.feelsLikeC = (typeof d.feelsLikeC === 'number' && isFinite(d.feelsLikeC)) ? Math.round(d.feelsLikeC) : ws.tempC;
+      ws.weatherCode = (typeof d.weatherCode === 'number' && isFinite(d.weatherCode)) ? Math.round(d.weatherCode) : 2;
+      ws.isDay = (typeof d.isDay === 'number') ? d.isDay : 1;
+      ws.rainProb = (typeof d.rainProb === 'number' && isFinite(d.rainProb) && d.rainProb >= 0) ? Math.max(0, Math.min(100, Math.round(d.rainProb))) : null;
+      if (typeof d.lat === 'number' && isFinite(d.lat)) ws.lat = d.lat;
+      if (typeof d.lon === 'number' && isFinite(d.lon)) ws.lon = d.lon;
+      ws.updatedAt = typeof d.updatedAt === 'number' ? d.updatedAt : Date.now();
+      ws.cached = !!d.cached;
+      ws.loadedReal = true;
+      state.weatherTemp = ws.tempC;
+      if (persist) {
+        safeSetStorage(WEATHER_CACHE_STORAGE_KEY || 'joyos_v1_weather_cache', {
+          tempC: ws.tempC,
+          feelsLikeC: ws.feelsLikeC,
+          weatherCode: ws.weatherCode,
+          isDay: ws.isDay,
+          rainProb: ws.rainProb,
+          lat: ws.lat,
+          lon: ws.lon,
+          updatedAt: ws.updatedAt
+        });
+      }
+      renderWeatherWidgets();
+      return true;
+    }
+
+    function loadCachedWeatherAtBoot() {
+      let raw = null;
+      if (window.AndroidBridge && typeof window.AndroidBridge.getCachedWeatherJson === 'function') {
+        try {
+          const s = window.AndroidBridge.getCachedWeatherJson();
+          if (s) raw = JSON.parse(s);
+        } catch (e) { }
+      }
+      if (!raw) raw = safeGetStorage(WEATHER_CACHE_STORAGE_KEY || 'joyos_v1_weather_cache');
+      if (raw && typeof raw.tempC === 'number') {
+        applyWeatherSnapshot(Object.assign({}, raw, { cached: true }), false);
+      } else {
+        renderWeatherWidgets();
       }
     }
+
+    window.onNativeWeatherUpdate = function (res) {
+      if (typeof res === 'string') {
+        try { res = JSON.parse(res); } catch (e) { return; }
+      }
+      if (!res || !res.ok) return;
+      applyWeatherSnapshot(res, !res.cached);
+      if (typeof res.lat === 'number' && typeof res.lon === 'number') {
+        _lastWeatherFetchCoords = [res.lat, res.lon];
+      }
+      _lastWeatherFetchAt = Date.now();
+    };
+
+    function maybeRefreshWeatherFromGps(lat, lon) {
+      if (typeof lat !== 'number' || typeof lon !== 'number' || (lat === 0 && lon === 0)) return;
+      const ws = getWeatherStateSafe();
+      const nowMs = Date.now();
+      const elapsedMs = nowMs - (_lastWeatherFetchAt || 0);
+      const movedKm = _lastWeatherFetchCoords
+        ? (haversineMeters(_lastWeatherFetchCoords[0], _lastWeatherFetchCoords[1], lat, lon) / 1000)
+        : 999;
+      if (!ws.loadedReal || ws.cached || movedKm >= 12 || elapsedMs >= 900000) {
+        if (elapsedMs >= 20000 || !ws.loadedReal || ws.cached) {
+          refreshDynamicWeather(false, lat, lon);
+        }
+      }
+    }
+
+    function refreshDynamicWeather(force, overrideLat, overrideLon) {
+      const nowMs = Date.now();
+      if (!force && window._joyBgPaused) return;
+      if (!force && _lastWeatherFetchAt > 0 && (nowMs - _lastWeatherFetchAt < 15000)) return;
+
+      const lat = (typeof overrideLat === 'number' && isFinite(overrideLat) && overrideLat !== 0)
+        ? overrideLat
+        : ((Array.isArray(lastGpsCoords) && typeof lastGpsCoords[0] === 'number' && lastGpsCoords[0] !== 0) ? lastGpsCoords[0] : 2.4419);
+      const lon = (typeof overrideLon === 'number' && isFinite(overrideLon) && overrideLon !== 0)
+        ? overrideLon
+        : ((Array.isArray(lastGpsCoords) && typeof lastGpsCoords[1] === 'number' && lastGpsCoords[1] !== 0) ? lastGpsCoords[1] : -76.6063);
+
+      _lastWeatherFetchAt = nowMs;
+      _lastWeatherFetchCoords = [lat, lon];
+
+      // 1. Native Android Kotlin Weather Engine (uses GpsTelemetryManager directly + SharedPreferences offline cache)
+      if (window.AndroidBridge && typeof window.AndroidBridge.fetchWeatherAsync === 'function') {
+        try {
+          window.AndroidBridge.fetchWeatherAsync(lat, lon);
+          return;
+        } catch (e) { }
+      }
+
+      // 2. Desktop browser preview fallback (direct Open-Meteo fetch using lastGpsCoords, zero navigator.geolocation dependency)
+      if (typeof fetch !== 'function') return;
+      const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat.toFixed(4) + '&longitude=' + lon.toFixed(4) +
+        '&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability&hourly=precipitation_probability&forecast_days=1&timezone=auto';
+      fetch(url)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !d.current || typeof d.current.temperature_2m !== 'number') return;
+          let rainProb = (typeof d.current.precipitation_probability === 'number') ? d.current.precipitation_probability : null;
+          if (rainProb === null && d.hourly && Array.isArray(d.hourly.precipitation_probability) && d.hourly.precipitation_probability.length > 0) {
+            let peak = -1;
+            for (let i = 0; i < Math.min(3, d.hourly.precipitation_probability.length); i++) {
+              if (typeof d.hourly.precipitation_probability[i] === 'number' && d.hourly.precipitation_probability[i] > peak) {
+                peak = d.hourly.precipitation_probability[i];
+              }
+            }
+            if (peak >= 0) rainProb = peak;
+          }
+          applyWeatherSnapshot({
+            tempC: d.current.temperature_2m,
+            feelsLikeC: d.current.apparent_temperature,
+            weatherCode: d.current.weather_code,
+            isDay: d.current.is_day,
+            rainProb: rainProb,
+            lat: lat,
+            lon: lon,
+            updatedAt: Date.now(),
+            cached: false
+          }, true);
+        })
+        .catch(function () { });
+    }
+
+    loadCachedWeatherAtBoot();
+    setInterval(function () {
+      if (!window._joyBgPaused) refreshDynamicWeather(false);
+    }, 900000);
+
     let _weatherDiagTaps = 0;
     let _weatherDiagTimer = null;
     function handleWeatherDiagnosticTap() {
-      refreshDynamicWeather();
+      refreshDynamicWeather(true);
       _weatherDiagTaps++;
       clearTimeout(_weatherDiagTimer);
       if (_weatherDiagTaps >= 5) {
@@ -25054,6 +25765,14 @@
           });
         }
         return;
+      }
+      if (_weatherDiagTaps === 1) {
+        const meta = describeWmoWeather(weatherState.weatherCode, weatherState.isDay);
+        const cityLbl = (typeof r5State !== 'undefined' && r5State.city) ? r5State.city : 'Popayán';
+        const parts = [meta.label, formatTemp(weatherState.tempC)];
+        if (typeof weatherState.feelsLikeC === 'number') parts.push('Sens. ' + formatTemp(weatherState.feelsLikeC));
+        if (typeof weatherState.rainProb === 'number') parts.push('Lluvia ' + Math.round(weatherState.rainProb) + '%');
+        showJoyToast('Clima · ' + cityLbl, parts.join(' · '), 'info');
       }
       _weatherDiagTimer = setTimeout(() => { _weatherDiagTaps = 0; }, 900);
     }
@@ -25610,9 +26329,17 @@
       if ((hasLegalBanner || state.tab === 'home') && !window._joyBootInProgress) {
         enqueueNotification(buildHomeLegalNoticePayload(false));
       }
+      if (!window._joyBootInProgress && typeof checkDailyLegalAndMaintenanceAlert === 'function') {
+        checkDailyLegalAndMaintenanceAlert(false);
+      }
     }
 
     initNativeHardwareMode();
+    setTimeout(function () {
+      if (typeof checkDailyLegalAndMaintenanceAlert === 'function') {
+        checkDailyLegalAndMaintenanceAlert(false);
+      }
+    }, 4500);
     setInterval(() => updateHardwareStatus(false), 5000);
 
     window.onTelemetryUpdate = function (data) {

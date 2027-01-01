@@ -3732,6 +3732,129 @@ class AndroidBridge(
         }
     }
 
+    // ─── Native GPS Weather Fetcher + Persistent Offline Cache (Open-Meteo) ──────────────────
+
+    private fun getWeatherCachePrefs() =
+        context.applicationContext.getSharedPreferences("joyos_weather_cache", Context.MODE_PRIVATE)
+
+    /**
+     * Returns the last cached real weather snapshot (or empty string if none saved yet).
+     */
+    @JavascriptInterface
+    fun getCachedWeatherJson(): String {
+        return try {
+            getWeatherCachePrefs().getString("last_weather_json", "") ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    /**
+     * Fetches real current weather (temperature, apparent temperature, WMO weather code, day/night,
+     * and rain probability) from Open-Meteo using native GpsTelemetryManager coordinates (fallback
+     * to JS coords or Popayán), caches offline, and delivers via window.onNativeWeatherUpdate().
+     */
+    @JavascriptInterface
+    fun fetchWeatherAsync(jsLat: Double, jsLon: Double) {
+        mediaBridgeScope.launch(Dispatchers.IO) {
+            val gps = try { getGpsData?.invoke() } catch (_: Throwable) { null }
+            val useGps = gps != null && gps.hasFix &&
+                gps.latitude.isFinite() && gps.longitude.isFinite() &&
+                (gps.latitude != 0.0 || gps.longitude != 0.0)
+            val useJs = jsLat.isFinite() && jsLon.isFinite() && (jsLat != 0.0 || jsLon != 0.0)
+
+            val lat = when {
+                useGps -> gps!!.latitude
+                useJs -> jsLat
+                else -> 2.4419
+            }
+            val lon = when {
+                useGps -> gps!!.longitude
+                useJs -> jsLon
+                else -> -76.6063
+            }
+            val coordSource = when {
+                useGps -> "native-gps"
+                useJs -> "last-gps"
+                else -> "default-popayan"
+            }
+
+            val url = String.format(
+                Locale.US,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability&hourly=precipitation_probability&forecast_days=1&timezone=auto",
+                lat, lon
+            )
+            val body = httpGetJsonText(url, connectMs = 5000, readMs = 6000)
+            if (body != null) {
+                try {
+                    val root = JSONObject(body)
+                    val cur = root.optJSONObject("current")
+                    if (cur != null && cur.has("temperature_2m")) {
+                        val tempC = Math.round(cur.optDouble("temperature_2m", 22.0)).toInt()
+                        val feelsC = if (cur.has("apparent_temperature")) {
+                            Math.round(cur.optDouble("apparent_temperature", tempC.toDouble())).toInt()
+                        } else tempC
+                        val code = cur.optInt("weather_code", 2)
+                        val isDay = cur.optInt("is_day", 1)
+                        var rainProb = if (cur.has("precipitation_probability") && !cur.isNull("precipitation_probability")) {
+                            cur.optInt("precipitation_probability", -1)
+                        } else -1
+                        if (rainProb < 0) {
+                            val hourly = root.optJSONObject("hourly")
+                            val probs = hourly?.optJSONArray("precipitation_probability")
+                            if (probs != null && probs.length() > 0) {
+                                var peak = -1
+                                for (i in 0 until minOf(3, probs.length())) {
+                                    val p = probs.optInt(i, -1)
+                                    if (p > peak) peak = p
+                                }
+                                rainProb = peak
+                            }
+                        }
+
+                        val payload = JSONObject().apply {
+                            put("ok", true)
+                            put("cached", false)
+                            put("tempC", tempC)
+                            put("feelsLikeC", feelsC)
+                            put("weatherCode", code)
+                            put("isDay", isDay)
+                            if (rainProb >= 0) put("rainProb", rainProb.coerceIn(0, 100))
+                            put("lat", lat)
+                            put("lon", lon)
+                            put("coordSource", coordSource)
+                            put("updatedAt", System.currentTimeMillis())
+                        }
+                        try {
+                            getWeatherCachePrefs().edit().putString("last_weather_json", payload.toString()).apply()
+                        } catch (_: Throwable) {}
+                        onEvaluateJs?.invoke("if (typeof window.onNativeWeatherUpdate === 'function') window.onNativeWeatherUpdate($payload);")
+                        return@launch
+                    }
+                } catch (_: Throwable) {}
+            }
+
+            // Offline / network failure fallback: serve last cached real weather if available
+            val cachedStr = getCachedWeatherJson()
+            if (cachedStr.isNotEmpty()) {
+                try {
+                    val cachedJson = JSONObject(cachedStr).apply {
+                        put("ok", true)
+                        put("cached", true)
+                    }
+                    onEvaluateJs?.invoke("if (typeof window.onNativeWeatherUpdate === 'function') window.onNativeWeatherUpdate($cachedJson);")
+                    return@launch
+                } catch (_: Throwable) {}
+            }
+
+            val failJson = JSONObject().apply {
+                put("ok", false)
+                put("error", "offline_no_cache")
+            }
+            onEvaluateJs?.invoke("if (typeof window.onNativeWeatherUpdate === 'function') window.onNativeWeatherUpdate($failJson);")
+        }
+    }
+
     // ─── Hands-Free Calls (HFP Client, Telephony & NotificationListener) ───────────────────────
 
     private val callLock = Any()
